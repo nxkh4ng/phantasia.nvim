@@ -60,8 +60,9 @@ local function send_content(buf)
 		return
 	end
 
+	local path = vim.api.nvim_buf_get_name(buf)
 	local tick = vim.api.nvim_buf_get_changedtick(buf)
-	local key = string.format("%d:%d", buf, tick)
+	local key = string.format("%d:%d:%s", buf, tick, path)
 	if state.content_key == key then
 		return
 	end
@@ -71,6 +72,7 @@ local function send_content(buf)
 	process.send({
 		event = "content",
 		buf = buf,
+		path = path,
 		content = table.concat(lines, "\n"),
 	}, M.stop)
 end

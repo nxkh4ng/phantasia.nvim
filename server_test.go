@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,10 +18,12 @@ import (
 func TestHandlerServesIndex(t *testing.T) {
 	t.Parallel()
 
+	h := newHub()
+	a := newAsset()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 
-	newHandler(newHub()).ServeHTTP(rec, req)
+	newHandler(h, a).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -58,10 +63,12 @@ func TestHandlerMethodsAndMissingPath(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			h := newHub()
+			a := newAsset()
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 
-			newHandler(newHub()).ServeHTTP(rec, req)
+			newHandler(h, a).ServeHTTP(rec, req)
 
 			if rec.Code != tt.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tt.want)
@@ -124,10 +131,11 @@ func TestEventsSendsSnapshotAndUpdates(t *testing.T) {
 	t.Parallel()
 
 	h := newHub()
+	a := newAsset()
 	initial := message{Event: "cursor", Buf: 1, Row: 12, Winline: 9}
 	h.publish(initial)
 
-	ts := httptest.NewServer(newHandler(h))
+	ts := httptest.NewServer(newHandler(h, a))
 	defer ts.Close()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -173,13 +181,14 @@ func TestEventsStopsOnCancel(t *testing.T) {
 	t.Parallel()
 
 	h := newHub()
+	a := newAsset()
 	ctx, cancel := context.WithCancel(t.Context())
 	req := httptest.NewRequest(http.MethodGet, "/events", nil).WithContext(ctx)
 	rec := httptest.NewRecorder()
 
 	done := make(chan struct{})
 	go func() {
-		newHandler(h).ServeHTTP(rec, req)
+		newHandler(h, a).ServeHTTP(rec, req)
 		close(done)
 	}()
 
@@ -200,10 +209,11 @@ func TestEventsSendsMergedSnapshot(t *testing.T) {
 	t.Parallel()
 
 	h := newHub()
+	a := newAsset()
 	h.publish(message{Event: "cursor", Buf: 1, Row: 12, Winline: 9})
 	h.publish(message{Event: "content", Buf: 1, Content: "<p>line one\nline two</p>\n"})
 
-	ts := httptest.NewServer(newHandler(h))
+	ts := httptest.NewServer(newHandler(h, a))
 	defer ts.Close()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -258,5 +268,155 @@ func TestEventsSendsMergedSnapshot(t *testing.T) {
 	}
 	if got := readSSEEvent(t, reader); got != want {
 		t.Fatalf("text update = %+v, want %+v", got, want)
+	}
+}
+
+func TestHandlerServesAssets(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFile := func(name, content string) {
+		t.Helper()
+
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", filepath.Dir(p), err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	writeFile("pic.png", "PNGDATA")
+	writeFile(filepath.Join("images", "nested.png"), "NESTED")
+	writeFile("ảnh đẹp.png", "UNICODE")
+
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret.png"), []byte("SECRET"), 0o644); err != nil {
+		t.Fatalf("write outside file: %v", err)
+	}
+	hasSymlink := os.Symlink(filepath.Join(outside, "secret.png"), filepath.Join(root, "escape.png")) == nil
+
+	h := newHub()
+	a := newAsset()
+	a.set(7, root)
+	handler := newHandler(h, a)
+
+	tests := []struct {
+		name        string
+		method      string
+		path        string
+		needSymlink bool
+		want        int
+		wantBody    string
+	}{
+		{
+			name:     "file served",
+			method:   http.MethodGet,
+			path:     "/nvimbuf-7/pic.png",
+			want:     http.StatusOK,
+			wantBody: "PNGDATA",
+		},
+		{
+			name:     "nested file served",
+			method:   http.MethodGet,
+			path:     "/nvimbuf-7/images/nested.png",
+			want:     http.StatusOK,
+			wantBody: "NESTED",
+		},
+		{
+			name:     "percent encoded unicode file served",
+			method:   http.MethodGet,
+			path:     "/nvimbuf-7/" + url.PathEscape("ảnh đẹp.png"),
+			want:     http.StatusOK,
+			wantBody: "UNICODE",
+		},
+		{
+			name:   "unknown buffer",
+			method: http.MethodGet,
+			path:   "/nvimbuf-8/pic.png",
+			want:   http.StatusNotFound,
+		},
+		{
+			name:   "invalid buffer",
+			method: http.MethodGet,
+			path:   "/nvimbuf-x/pic.png",
+			want:   http.StatusNotFound,
+		},
+		{
+			name:   "missing file",
+			method: http.MethodGet,
+			path:   "/nvimbuf-7/missing.png",
+			want:   http.StatusNotFound,
+		},
+		{
+			name:   "directory not served",
+			method: http.MethodGet,
+			path:   "/nvimbuf-7/images",
+			want:   http.StatusNotFound,
+		},
+		{
+			name:   "empty relpath",
+			method: http.MethodGet,
+			path:   "/nvimbuf-7/",
+			want:   http.StatusNotFound,
+		},
+		{
+			name:   "encoded parent traversal",
+			method: http.MethodGet,
+			path:   "/nvimbuf-7/%2e%2e/secret.png",
+			want:   http.StatusNotFound,
+		},
+		{
+			name:   "literal parent traversal redirects away",
+			method: http.MethodGet,
+			path:   "/nvimbuf-7/../secret.png",
+			want:   http.StatusTemporaryRedirect,
+		},
+		{
+			name:        "symlink escaping root",
+			method:      http.MethodGet,
+			path:        "/nvimbuf-7/escape.png",
+			needSymlink: true,
+			want:        http.StatusNotFound,
+		},
+		{
+			name:   "post not allowed",
+			method: http.MethodPost,
+			path:   "/nvimbuf-7/pic.png",
+			want:   http.StatusMethodNotAllowed,
+		},
+		{
+			name:   "head returns no body",
+			method: http.MethodHead,
+			path:   "/nvimbuf-7/pic.png",
+			want:   http.StatusOK,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if tt.needSymlink && !hasSymlink {
+				t.Skip("symlinks not supported")
+			}
+
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.want)
+			}
+			if tt.wantBody != "" && rec.Body.String() != tt.wantBody {
+				t.Fatalf("body = %q, want %q", rec.Body.String(), tt.wantBody)
+			}
+			if tt.method == http.MethodHead && rec.Body.Len() != 0 {
+				t.Fatalf("HEAD body = %q, want empty", rec.Body.String())
+			}
+			if strings.Contains(rec.Body.String(), "SECRET") {
+				t.Fatalf("body leaked file outside root: %q", rec.Body.String())
+			}
+		})
 	}
 }

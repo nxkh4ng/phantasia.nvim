@@ -39,6 +39,7 @@ func (h *hub) publish(msg message) {
 		case eventContent:
 			h.latestMsg.Event = msg.Event
 			h.latestMsg.Content = msg.Content
+			h.latestMsg.Path = msg.Path
 		}
 	}
 	h.hasLatest = true

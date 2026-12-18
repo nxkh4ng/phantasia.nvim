@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 //go:embed web
@@ -13,7 +17,7 @@ var webFS embed.FS
 
 const retryTimeMS = 250
 
-func newHandler(h *hub) http.Handler {
+func newHandler(h *hub, a *asset) http.Handler {
 	root, err := fs.Sub(webFS, "web")
 	if err != nil {
 		panic(err)
@@ -21,9 +25,55 @@ func newHandler(h *hub) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(root))
+	mux.Handle("GET /{name}", http.FileServerFS(root))
+	mux.HandleFunc("GET /{extension}/{relpath...}", handleAsset(a))
 	mux.HandleFunc("GET /events", handleEvents(h, retryTimeMS))
 
 	return mux
+}
+
+func handleAsset(a *asset) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		bufStr, ok := strings.CutPrefix(r.PathValue("extension"), "nvimbuf-")
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		buf, err := strconv.Atoi(bufStr)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		dir, ok := a.get(buf)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		relpath := filepath.FromSlash(r.PathValue("relpath"))
+
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer root.Close()
+
+		f, err := root.Open(relpath)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+
+		fi, err := f.Stat()
+		if err != nil || !fi.Mode().IsRegular() {
+			http.NotFound(w, r)
+			return
+		}
+
+		http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
+	}
 }
 
 func handleEvents(h *hub, retryTimeMS int) http.HandlerFunc {

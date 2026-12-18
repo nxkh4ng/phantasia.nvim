@@ -1,5 +1,5 @@
-const statusEL  = document.getElementById("status");
-const cursorEL  = document.getElementById("cursor");
+const statusEL = document.getElementById("status");
+const cursorEL = document.getElementById("cursor");
 const previewEL = document.getElementById("preview");
 
 const source = new EventSource("/events");

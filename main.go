@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 )
 
 const (
@@ -26,6 +27,7 @@ type message struct {
 	Buf     int    `json:"buf"`
 	Row     int    `json:"row"`
 	Winline int    `json:"winline"`
+	Path    string `json:"path,omitempty"`
 	Content string `json:"content"`
 }
 
@@ -46,7 +48,8 @@ func main() {
 	logger.Info("listening", "url", "http://"+ln.Addr().String())
 
 	h := newHub()
-	srv := &http.Server{Handler: newHandler(h)}
+	a := newAsset()
+	srv := &http.Server{Handler: newHandler(h, a)}
 
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -54,7 +57,7 @@ func main() {
 		}
 	}()
 
-	if err := run(os.Stdin, h, logger); err != nil {
+	if err := run(os.Stdin, h, a, logger); err != nil {
 		logger.Error("phantasia exited", "error", err)
 		os.Exit(1)
 	}
@@ -64,7 +67,7 @@ func main() {
 	}
 }
 
-func run(r io.Reader, h *hub, logger *slog.Logger) error {
+func run(r io.Reader, h *hub, a *asset, logger *slog.Logger) error {
 	sc := bufio.NewScanner(r)
 	buf := make([]byte, 0, scanInitBuf)
 	sc.Buffer(buf, scanMaxLine)
@@ -79,11 +82,18 @@ func run(r io.Reader, h *hub, logger *slog.Logger) error {
 		}
 
 		if m.Event == "content" {
-			rendered, err := md.render(m.Content)
+			rendered, err := md.render(m.Content, m.Buf)
 			if err != nil {
 				logger.Warn("rendering markdown failed", "buf", m.Buf, "error", err)
 				continue
 			}
+
+			dir := ""
+			if m.Path != "" {
+				dir = filepath.Dir(m.Path)
+			}
+			a.set(m.Buf, dir)
+
 			m.Content = rendered
 		}
 

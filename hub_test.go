@@ -177,6 +177,46 @@ func TestHubPublishMergesByEvent(t *testing.T) {
 			},
 			want: message{Event: "cursor", Buf: 1, Row: 5, Winline: 2},
 		},
+		{
+			name: "content sets path",
+			messages: []message{
+				{Event: "cursor", Buf: 1, Row: 10, Winline: 5},
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+			},
+			want: message{Event: "content", Buf: 1, Row: 10, Winline: 5, Path: "/a.md", Content: "<p>a</p>\n"},
+		},
+		{
+			name: "cursor keeps path",
+			messages: []message{
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+				{Event: "cursor", Buf: 1, Row: 4, Winline: 3},
+			},
+			want: message{Event: "cursor", Buf: 1, Row: 4, Winline: 3, Path: "/a.md", Content: "<p>a</p>\n"},
+		},
+		{
+			name: "later content updates path",
+			messages: []message{
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+				{Event: "content", Buf: 1, Path: "/b.md", Content: "<p>b</p>\n"},
+			},
+			want: message{Event: "content", Buf: 1, Path: "/b.md", Content: "<p>b</p>\n"},
+		},
+		{
+			name: "empty path clears previous path",
+			messages: []message{
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+				{Event: "content", Buf: 1, Path: "", Content: "<p>b</p>\n"},
+			},
+			want: message{Event: "content", Buf: 1, Path: "", Content: "<p>b</p>\n"},
+		},
+		{
+			name: "content from another buffer replaces path",
+			messages: []message{
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+				{Event: "content", Buf: 2, Path: "/b.md", Content: "<p>b</p>\n"},
+			},
+			want: message{Event: "content", Buf: 2, Path: "/b.md", Content: "<p>b</p>\n"},
+		},
 	}
 
 	for _, tt := range tests {

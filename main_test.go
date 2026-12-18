@@ -85,6 +85,35 @@ func TestRun(t *testing.T) {
 				Content: "<p>" + largeText + "</p>\n",
 			},
 		},
+		{
+			name:    "content message carries path",
+			input:   `{"event":"content","buf":1,"path":"/home/me/project/docs/guide.md","content":"a"}` + "\n",
+			wantHas: true,
+			wantState: message{
+				Event:   "content",
+				Buf:     1,
+				Path:    "/home/me/project/docs/guide.md",
+				Content: "<p>a</p>\n",
+			},
+		},
+		{
+			name: "cursor keeps path from content",
+			input: `{"event":"content","buf":1,"path":"/home/me/project/docs/guide.md","content":"a"}` + "\n" +
+				`{"event":"cursor","buf":1,"row":2,"winline":1}` + "\n",
+			wantHas: true,
+			wantState: message{
+				Event: "cursor", Buf: 1, Row: 2, Winline: 1,
+				Path:    "/home/me/project/docs/guide.md",
+				Content: "<p>a</p>\n",
+			},
+		},
+		{
+			name: "empty path clears previous path",
+			input: `{"event":"content","buf":1,"path":"/home/me/project/docs/guide.md","content":"a"}` + "\n" +
+				`{"event":"content","buf":1,"path":"","content":"b"}` + "\n",
+			wantHas:   true,
+			wantState: message{Event: "content", Buf: 1, Path: "", Content: "<p>b</p>\n"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -92,9 +121,10 @@ func TestRun(t *testing.T) {
 			t.Parallel()
 
 			h := newHub()
+			a := newAsset()
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-			if err := run(strings.NewReader(tt.input), h, logger); err != nil {
+			if err := run(strings.NewReader(tt.input), h, a, logger); err != nil {
 				t.Fatalf("run() error = %v, want nil", err)
 			}
 
