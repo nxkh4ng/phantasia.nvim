@@ -1,27 +1,41 @@
-package main
+package web
 
 import "sync"
 
-type hub struct {
+const (
+	EventCursor  = "cursor"
+	EventContent = "content"
+)
+
+type Message struct {
+	Event   string `json:"event"`
+	Buf     int    `json:"buf"`
+	Row     int    `json:"row"`
+	Winline int    `json:"winline"`
+	Content string `json:"content"`
+	Path    string `json:"path,omitempty"`
+}
+
+type Hub struct {
 	mu          sync.Mutex
-	latestMsg   message
+	latestMsg   Message
 	hasLatest   bool
 	nextPublish chan struct{}
 }
 
-func newHub() *hub {
-	return &hub{nextPublish: make(chan struct{})}
+func NewHub() *Hub {
+	return &Hub{nextPublish: make(chan struct{})}
 }
 
-func (h *hub) subscribe() (message, bool, <-chan struct{}) {
+func (h *Hub) Subscribe() (Message, bool, <-chan struct{}) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	return h.latestMsg, h.hasLatest, h.nextPublish
 }
 
-func (h *hub) publish(msg message) {
-	if msg.Event != eventCursor && msg.Event != eventContent {
+func (h *Hub) Publish(msg Message) {
+	if msg.Event != EventCursor && msg.Event != EventContent {
 		return
 	}
 
@@ -32,11 +46,11 @@ func (h *hub) publish(msg message) {
 		h.latestMsg = msg
 	} else {
 		switch msg.Event {
-		case eventCursor:
+		case EventCursor:
 			h.latestMsg.Event = msg.Event
 			h.latestMsg.Row = msg.Row
 			h.latestMsg.Winline = msg.Winline
-		case eventContent:
+		case EventContent:
 			h.latestMsg.Event = msg.Event
 			h.latestMsg.Content = msg.Content
 			h.latestMsg.Path = msg.Path

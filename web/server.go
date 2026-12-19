@@ -1,4 +1,4 @@
-package main
+package web
 
 import (
 	"embed"
@@ -10,15 +10,17 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"phantasia.nvim/renderer"
 )
 
-//go:embed web
+//go:embed static/*
 var webFS embed.FS
 
 const retryTimeMS = 250
 
-func newHandler(h *hub, a *asset) http.Handler {
-	root, err := fs.Sub(webFS, "web")
+func NewHandler(h *Hub, a *renderer.Assets) http.Handler {
+	root, err := fs.Sub(webFS, "static")
 	if err != nil {
 		panic(err)
 	}
@@ -32,7 +34,7 @@ func newHandler(h *hub, a *asset) http.Handler {
 	return mux
 }
 
-func handleAsset(a *asset) http.HandlerFunc {
+func handleAsset(a *renderer.Assets) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		bufStr, ok := strings.CutPrefix(r.PathValue("extension"), "nvimbuf-")
 		if !ok {
@@ -45,7 +47,7 @@ func handleAsset(a *asset) http.HandlerFunc {
 			return
 		}
 
-		dir, ok := a.get(buf)
+		dir, ok := a.Get(buf)
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -76,7 +78,7 @@ func handleAsset(a *asset) http.HandlerFunc {
 	}
 }
 
-func handleEvents(h *hub, retryTimeMS int) http.HandlerFunc {
+func handleEvents(h *Hub, retryTimeMS int) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
 		if !ok {
@@ -91,7 +93,7 @@ func handleEvents(h *hub, retryTimeMS int) http.HandlerFunc {
 		flusher.Flush()
 
 		for {
-			latestMsg, hasLatest, nextPublish := h.subscribe()
+			latestMsg, hasLatest, nextPublish := h.Subscribe()
 			if hasLatest {
 				payload, err := json.Marshal(latestMsg)
 				if err != nil {

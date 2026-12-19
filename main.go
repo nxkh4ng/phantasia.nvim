@@ -10,6 +10,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+
+	"phantasia.nvim/renderer"
+	"phantasia.nvim/web"
 )
 
 const (
@@ -17,19 +20,7 @@ const (
 
 	scanInitBuf = 64 << 10 // 64KiB
 	scanMaxLine = 64 << 20 // 64MiB
-
-	eventCursor  = "cursor"
-	eventContent = "content"
 )
-
-type message struct {
-	Event   string `json:"event"`
-	Buf     int    `json:"buf"`
-	Row     int    `json:"row"`
-	Winline int    `json:"winline"`
-	Path    string `json:"path,omitempty"`
-	Content string `json:"content"`
-}
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(
@@ -45,11 +36,11 @@ func main() {
 		)
 		os.Exit(1)
 	}
-	logger.Info("listening", "url", "http://"+ln.Addr().String())
+	logger.Debug("listening", "url", "http://"+ln.Addr().String())
 
-	h := newHub()
-	a := newAsset()
-	srv := &http.Server{Handler: newHandler(h, a)}
+	h := web.NewHub()
+	a := renderer.NewAssets()
+	srv := &http.Server{Handler: web.NewHandler(h, a)}
 
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -67,22 +58,22 @@ func main() {
 	}
 }
 
-func run(r io.Reader, h *hub, a *asset, logger *slog.Logger) error {
+func run(r io.Reader, h *web.Hub, a *renderer.Assets, logger *slog.Logger) error {
 	sc := bufio.NewScanner(r)
 	buf := make([]byte, 0, scanInitBuf)
 	sc.Buffer(buf, scanMaxLine)
-	md := newMarkdown()
+	md := renderer.NewMarkdown()
 
 	for sc.Scan() {
-		var m message
+		var m web.Message
 
 		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
 			logger.Warn("skipping malformed message", "error", err)
 			continue
 		}
 
-		if m.Event == "content" {
-			rendered, err := md.render(m.Content, m.Buf)
+		if m.Event == web.EventContent {
+			rendered, err := md.Render(m.Content, m.Buf)
 			if err != nil {
 				logger.Warn("rendering markdown failed", "buf", m.Buf, "error", err)
 				continue
@@ -92,12 +83,12 @@ func run(r io.Reader, h *hub, a *asset, logger *slog.Logger) error {
 			if m.Path != "" {
 				dir = filepath.Dir(m.Path)
 			}
-			a.set(m.Buf, dir)
+			a.Set(m.Buf, dir)
 
 			m.Content = rendered
 		}
 
-		h.publish(m)
+		h.Publish(m)
 
 		logger.Debug(
 			"message",

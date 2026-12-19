@@ -26,4 +26,4 @@ fmt:
 clean:
 	rm -rf bin
 
-verify: vet lint fix fmt test
+verify: vet lint fix fmt test build

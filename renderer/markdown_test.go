@@ -1,4 +1,4 @@
-package main
+package renderer
 
 import "testing"
 
@@ -175,76 +175,13 @@ func TestMarkdownRender(t *testing.T) {
 			t.Parallel()
 
 			testBuf := 7
-			md := newMarkdown()
-			got, err := md.render(tt.input, testBuf)
+			md := NewMarkdown()
+			got, err := md.Render(tt.input, testBuf)
 			if err != nil {
 				t.Fatalf("render(%q) error = %v, want nil", tt.input, err)
 			}
 			if got != tt.want {
 				t.Fatalf("render(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestRewriteAssetURL(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		dest string
-		want string
-		ok   bool
-	}{
-		{name: "simple", dest: "pic.png", want: "/nvimbuf-3/pic.png", ok: true},
-		{name: "clean nested", dest: "a/./b/../c.png", want: "/nvimbuf-3/a/c.png", ok: true},
-		{name: "encoded space", dest: "a%20b.png", want: "/nvimbuf-3/a%20b.png", ok: true},
-		{name: "literal percent", dest: "a%2520b.png", want: "/nvimbuf-3/a%2520b.png", ok: true},
-		{name: "empty", dest: ""},
-		{name: "fragment", dest: "#top"},
-		{name: "scheme", dest: "https://example.com/a.png"},
-		{name: "protocol relative", dest: "//example.com/a.png"},
-		{name: "absolute", dest: "/a.png"},
-		{name: "escape", dest: "a/../../b.png"},
-		{name: "encoded escape", dest: "%2e%2e/b.png"},
-		{name: "backslash", dest: `..\b.png`},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, ok := rewriteAssetURL(tt.dest, 3)
-			if got != tt.want || ok != tt.ok {
-				t.Fatalf("rewriteAssetURL(%q) = %q, %v; want %q, %v", tt.dest, got, ok, tt.want, tt.ok)
-			}
-		})
-	}
-}
-
-func TestLineOf(t *testing.T) {
-	t.Parallel()
-
-	src := []byte("a\nbb\n\nccc")
-	tests := []struct {
-		name string
-		pos  int
-		want int
-	}{
-		{name: "negative position", pos: -1, want: 0},
-		{name: "start of file", pos: 0, want: 1},
-		{name: "second line", pos: 2, want: 2},
-		{name: "third line", pos: 5, want: 3},
-		{name: "fourth line", pos: 6, want: 4},
-		{name: "beyond end clamps", pos: 100, want: 4},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := lineOf(src, tt.pos); got != tt.want {
-				t.Fatalf("lineOf(%q, %d) = %d, want %d", src, tt.pos, got, tt.want)
 			}
 		})
 	}

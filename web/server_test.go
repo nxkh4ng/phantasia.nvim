@@ -1,4 +1,4 @@
-package main
+package web
 
 import (
 	"bufio"
@@ -13,17 +13,19 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"phantasia.nvim/renderer"
 )
 
 func TestHandlerServesIndex(t *testing.T) {
 	t.Parallel()
 
-	h := newHub()
-	a := newAsset()
+	h := NewHub()
+	a := renderer.NewAssets()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 
-	newHandler(h, a).ServeHTTP(rec, req)
+	NewHandler(h, a).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -63,12 +65,12 @@ func TestHandlerMethodsAndMissingPath(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			h := newHub()
-			a := newAsset()
+			h := NewHub()
+			a := renderer.NewAssets()
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 
-			newHandler(h, a).ServeHTTP(rec, req)
+			NewHandler(h, a).ServeHTTP(rec, req)
 
 			if rec.Code != tt.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tt.want)
@@ -98,7 +100,7 @@ func readSSERetry(t *testing.T, r *bufio.Reader) {
 	}
 }
 
-func readSSEEvent(t *testing.T, r *bufio.Reader) message {
+func readSSEEvent(t *testing.T, r *bufio.Reader) Message {
 	t.Helper()
 
 	line, err := r.ReadString('\n')
@@ -111,7 +113,7 @@ func readSSEEvent(t *testing.T, r *bufio.Reader) message {
 
 	raw := strings.TrimSuffix(strings.TrimPrefix(line, "data: "), "\n")
 
-	var m message
+	var m Message
 	if err := json.Unmarshal([]byte(raw), &m); err != nil {
 		t.Fatalf("unmarshal SSE data %q: %v", raw, err)
 	}
@@ -130,12 +132,12 @@ func readSSEEvent(t *testing.T, r *bufio.Reader) message {
 func TestEventsSendsSnapshotAndUpdates(t *testing.T) {
 	t.Parallel()
 
-	h := newHub()
-	a := newAsset()
-	initial := message{Event: "cursor", Buf: 1, Row: 12, Winline: 9}
-	h.publish(initial)
+	h := NewHub()
+	a := renderer.NewAssets()
+	initial := Message{Event: "cursor", Buf: 1, Row: 12, Winline: 9}
+	h.Publish(initial)
 
-	ts := httptest.NewServer(newHandler(h, a))
+	ts := httptest.NewServer(NewHandler(h, a))
 	defer ts.Close()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -169,8 +171,8 @@ func TestEventsSendsSnapshotAndUpdates(t *testing.T) {
 		t.Fatalf("first event = %+v, want %+v", got, initial)
 	}
 
-	update := message{Event: "cursor", Buf: 1, Row: 20, Winline: 8}
-	h.publish(update)
+	update := Message{Event: "cursor", Buf: 1, Row: 20, Winline: 8}
+	h.Publish(update)
 
 	if got := readSSEEvent(t, reader); got != update {
 		t.Fatalf("second event = %+v, want %+v", got, update)
@@ -180,15 +182,15 @@ func TestEventsSendsSnapshotAndUpdates(t *testing.T) {
 func TestEventsStopsOnCancel(t *testing.T) {
 	t.Parallel()
 
-	h := newHub()
-	a := newAsset()
+	h := NewHub()
+	a := renderer.NewAssets()
 	ctx, cancel := context.WithCancel(t.Context())
 	req := httptest.NewRequest(http.MethodGet, "/events", nil).WithContext(ctx)
 	rec := httptest.NewRecorder()
 
 	done := make(chan struct{})
 	go func() {
-		newHandler(h, a).ServeHTTP(rec, req)
+		NewHandler(h, a).ServeHTTP(rec, req)
 		close(done)
 	}()
 
@@ -208,12 +210,12 @@ func TestEventsStopsOnCancel(t *testing.T) {
 func TestEventsSendsMergedSnapshot(t *testing.T) {
 	t.Parallel()
 
-	h := newHub()
-	a := newAsset()
-	h.publish(message{Event: "cursor", Buf: 1, Row: 12, Winline: 9})
-	h.publish(message{Event: "content", Buf: 1, Content: "<p>line one\nline two</p>\n"})
+	h := NewHub()
+	a := renderer.NewAssets()
+	h.Publish(Message{Event: "cursor", Buf: 1, Row: 12, Winline: 9})
+	h.Publish(Message{Event: "content", Buf: 1, Content: "<p>line one\nline two</p>\n"})
 
-	ts := httptest.NewServer(newHandler(h, a))
+	ts := httptest.NewServer(NewHandler(h, a))
 	defer ts.Close()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -233,7 +235,7 @@ func TestEventsSendsMergedSnapshot(t *testing.T) {
 	reader := bufio.NewReader(resp.Body)
 	readSSERetry(t, reader)
 
-	want := message{
+	want := Message{
 		Event:   "content",
 		Buf:     1,
 		Row:     12,
@@ -244,9 +246,9 @@ func TestEventsSendsMergedSnapshot(t *testing.T) {
 		t.Fatalf("snapshot = %+v, want %+v", got, want)
 	}
 
-	h.publish(message{Event: "cursor", Buf: 1, Row: 20, Winline: 8})
+	h.Publish(Message{Event: "cursor", Buf: 1, Row: 20, Winline: 8})
 
-	want = message{
+	want = Message{
 		Event:   "cursor",
 		Buf:     1,
 		Row:     20,
@@ -257,9 +259,9 @@ func TestEventsSendsMergedSnapshot(t *testing.T) {
 		t.Fatalf("cursor update = %+v, want %+v", got, want)
 	}
 
-	h.publish(message{Event: "content", Buf: 1, Content: "<p>new\nbody</p>\n"})
+	h.Publish(Message{Event: "content", Buf: 1, Content: "<p>new\nbody</p>\n"})
 
-	want = message{
+	want = Message{
 		Event:   "content",
 		Buf:     1,
 		Row:     20,
@@ -296,10 +298,10 @@ func TestHandlerServesAssets(t *testing.T) {
 	}
 	hasSymlink := os.Symlink(filepath.Join(outside, "secret.png"), filepath.Join(root, "escape.png")) == nil
 
-	h := newHub()
-	a := newAsset()
-	a.set(7, root)
-	handler := newHandler(h, a)
+	h := NewHub()
+	a := renderer.NewAssets()
+	a.Set(7, root)
+	handler := NewHandler(h, a)
 
 	tests := []struct {
 		name        string
