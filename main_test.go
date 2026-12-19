@@ -66,7 +66,7 @@ func TestRun(t *testing.T) {
 			name:      "text message with newline",
 			input:     `{"event":"content","buf":1,"content":"a\nb"}` + "\n",
 			wantHas:   true,
-			wantState: message{Event: "content", Buf: 1, Content: "<p>a\nb</p>\n"},
+			wantState: message{Event: "content", Buf: 1, Content: "<p data-line=\"1\">a\nb</p>\n"},
 		},
 		{
 			name:      "empty text field",
@@ -82,7 +82,7 @@ func TestRun(t *testing.T) {
 			wantState: message{
 				Event: "cursor",
 				Buf:   1, Row: 3, Winline: 2,
-				Content: "<p>" + largeText + "</p>\n",
+				Content: "<p data-line=\"1\">" + largeText + "</p>\n",
 			},
 		},
 		{
@@ -93,7 +93,7 @@ func TestRun(t *testing.T) {
 				Event:   "content",
 				Buf:     1,
 				Path:    "/home/me/project/docs/guide.md",
-				Content: "<p>a</p>\n",
+				Content: "<p data-line=\"1\">a</p>\n",
 			},
 		},
 		{
@@ -104,7 +104,7 @@ func TestRun(t *testing.T) {
 			wantState: message{
 				Event: "cursor", Buf: 1, Row: 2, Winline: 1,
 				Path:    "/home/me/project/docs/guide.md",
-				Content: "<p>a</p>\n",
+				Content: "<p data-line=\"1\">a</p>\n",
 			},
 		},
 		{
@@ -112,7 +112,7 @@ func TestRun(t *testing.T) {
 			input: `{"event":"content","buf":1,"path":"/home/me/project/docs/guide.md","content":"a"}` + "\n" +
 				`{"event":"content","buf":1,"path":"","content":"b"}` + "\n",
 			wantHas:   true,
-			wantState: message{Event: "content", Buf: 1, Path: "", Content: "<p>b</p>\n"},
+			wantState: message{Event: "content", Buf: 1, Path: "", Content: "<p data-line=\"1\">b</p>\n"},
 		},
 	}
 
