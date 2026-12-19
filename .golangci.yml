@@ -33,12 +33,16 @@ linters:
 formatters:
   enable:
     - gofumpt
+    - golines
     - goimports
   settings:
     gofumpt:
       extra:
         group-params: true
         clothe-returns: true
+    golines:
+      max-len: 100
+      tab-len: 4
   exclusions:
     generated: lax
 

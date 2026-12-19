@@ -183,7 +183,14 @@ func TestHubPublishMergesByEvent(t *testing.T) {
 				{Event: "cursor", Buf: 1, Row: 10, Winline: 5},
 				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
 			},
-			want: Message{Event: "content", Buf: 1, Row: 10, Winline: 5, Path: "/a.md", Content: "<p>a</p>\n"},
+			want: Message{
+				Event:   "content",
+				Buf:     1,
+				Row:     10,
+				Winline: 5,
+				Path:    "/a.md",
+				Content: "<p>a</p>\n",
+			},
 		},
 		{
 			name: "cursor keeps path",
@@ -191,7 +198,14 @@ func TestHubPublishMergesByEvent(t *testing.T) {
 				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
 				{Event: "cursor", Buf: 1, Row: 4, Winline: 3},
 			},
-			want: Message{Event: "cursor", Buf: 1, Row: 4, Winline: 3, Path: "/a.md", Content: "<p>a</p>\n"},
+			want: Message{
+				Event:   "cursor",
+				Buf:     1,
+				Row:     4,
+				Winline: 3,
+				Path:    "/a.md",
+				Content: "<p>a</p>\n",
+			},
 		},
 		{
 			name: "later content updates path",

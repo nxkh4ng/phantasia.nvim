@@ -66,10 +66,14 @@ func TestRun(t *testing.T) {
 			wantState: web.Message{},
 		},
 		{
-			name:      "text message with newline",
-			input:     `{"event":"content","buf":1,"content":"a\nb"}` + "\n",
-			wantHas:   true,
-			wantState: web.Message{Event: "content", Buf: 1, Content: "<p data-line=\"1\">a\nb</p>\n"},
+			name:    "text message with newline",
+			input:   `{"event":"content","buf":1,"content":"a\nb"}` + "\n",
+			wantHas: true,
+			wantState: web.Message{
+				Event:   "content",
+				Buf:     1,
+				Content: "<p data-line=\"1\">a\nb</p>\n",
+			},
 		},
 		{
 			name:      "empty text field",
@@ -114,8 +118,13 @@ func TestRun(t *testing.T) {
 			name: "empty path clears previous path",
 			input: `{"event":"content","buf":1,"path":"/home/me/project/docs/guide.md","content":"a"}` + "\n" +
 				`{"event":"content","buf":1,"path":"","content":"b"}` + "\n",
-			wantHas:   true,
-			wantState: web.Message{Event: "content", Buf: 1, Path: "", Content: "<p data-line=\"1\">b</p>\n"},
+			wantHas: true,
+			wantState: web.Message{
+				Event:   "content",
+				Buf:     1,
+				Path:    "",
+				Content: "<p data-line=\"1\">b</p>\n",
+			},
 		},
 	}
 

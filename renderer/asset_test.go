@@ -54,7 +54,12 @@ func TestRewriteAssetURL(t *testing.T) {
 
 			got, ok := rewriteAssetURL(tt.dest, 3)
 			if got != tt.want || ok != tt.ok {
-				t.Fatalf("rewriteAssetURL(%q) = %q, %v; want %q, %v", tt.dest, got, ok, tt.want, tt.ok)
+				t.Fatalf(
+					"rewriteAssetURL(%q) = %q, %v; want %q, %v",
+					tt.dest,
+					got, ok,
+					tt.want, tt.ok,
+				)
 			}
 		})
 	}

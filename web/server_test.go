@@ -293,10 +293,17 @@ func TestHandlerServesAssets(t *testing.T) {
 	writeFile("ảnh đẹp.png", "UNICODE")
 
 	outside := t.TempDir()
-	if err := os.WriteFile(filepath.Join(outside, "secret.png"), []byte("SECRET"), 0o644); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(outside, "secret.png"),
+		[]byte("SECRET"),
+		0o644,
+	); err != nil {
 		t.Fatalf("write outside file: %v", err)
 	}
-	hasSymlink := os.Symlink(filepath.Join(outside, "secret.png"), filepath.Join(root, "escape.png")) == nil
+	hasSymlink := os.Symlink(
+		filepath.Join(outside, "secret.png"),
+		filepath.Join(root, "escape.png"),
+	) == nil
 
 	h := NewHub()
 	a := renderer.NewAssets()
