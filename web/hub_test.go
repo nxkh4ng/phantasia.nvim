@@ -1,6 +1,7 @@
 package web
 
 import (
+	"reflect"
 	"sync"
 	"testing"
 )
@@ -66,6 +67,44 @@ func TestHubPublishWakesAndUpdates(t *testing.T) {
 	}
 }
 
+func TestHubPublishThemeWakesAndSetsState(t *testing.T) {
+	t.Parallel()
+
+	h := NewHub()
+	theme := &Theme{
+		Background: "dark",
+		FG:         "#c6ba9f",
+		BG:         "#1d2225",
+		Groups: map[string]string{
+			"h1": "#e77e80",
+			"h2": "",
+		},
+	}
+
+	_, ok, wait := h.Subscribe()
+	if ok {
+		t.Fatal("has state before publish = true, want false")
+	}
+
+	h.Publish(Message{Event: EventTheme, Theme: theme})
+	select {
+	case <-wait:
+	default:
+		t.Fatal("changed channel not closed after theme publish")
+	}
+
+	want := Message{Event: EventTheme, Theme: theme}
+	got, ok, next := h.Subscribe()
+	if !ok || !reflect.DeepEqual(got, want) {
+		t.Fatalf("state = %+v, has = %v; want %+v, true", got, ok, want)
+	}
+	select {
+	case <-next:
+		t.Fatal("next changed channel closed before next publish")
+	default:
+	}
+}
+
 func TestHubPublishKeepsLatestWithoutReader(t *testing.T) {
 	t.Parallel()
 
@@ -113,8 +152,78 @@ func TestHubConcurrentAccess(t *testing.T) {
 	}
 }
 
+func TestHubConcurrentThemePublish(t *testing.T) {
+	t.Parallel()
+
+	h := NewHub()
+	const workers = 8
+	const iterations = 100
+
+	themes := make([]*Theme, workers)
+	for i := range workers {
+		themes[i] = &Theme{
+			Background: "dark",
+			FG:         "#c6ba9f",
+			BG:         "#1d2225",
+			Groups:     map[string]string{"h1": "#e77e80"},
+		}
+	}
+
+	var wg sync.WaitGroup
+	for i := range workers {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for j := range iterations {
+				row := worker*iterations + j
+				h.Publish(Message{Event: EventCursor, Buf: 1, Row: row, Winline: 1})
+				h.Publish(Message{Event: EventTheme, Theme: themes[worker]})
+
+				msg, _, changed := h.Subscribe()
+				if msg.Theme != nil {
+					_ = msg.Theme.Background
+					_ = msg.Theme.Groups["h1"]
+				}
+				select {
+				case <-changed:
+				default:
+				}
+			}
+		}(i)
+	}
+
+	wg.Wait()
+
+	got, ok, _ := h.Subscribe()
+	if !ok {
+		t.Fatal("hasLatest = false, want true")
+	}
+	if !reflect.DeepEqual(got.Theme, themes[0]) {
+		t.Fatalf("state = %+v, want theme %+v", got, themes[0])
+	}
+	if got.Row < 0 || got.Row >= workers*iterations {
+		t.Fatalf("state = %+v, want a published row", got)
+	}
+}
+
 func TestHubPublishMergesByEvent(t *testing.T) {
 	t.Parallel()
+
+	darkTheme := &Theme{
+		Background: "dark",
+		FG:         "#c6ba9f",
+		BG:         "#1d2225",
+		Groups: map[string]string{
+			"h1": "#e77e80",
+			"h2": "",
+		},
+	}
+	lightTheme := &Theme{
+		Background: "light",
+		FG:         "#000000",
+		BG:         "#ffffff",
+		Groups:     map[string]string{"h1": "#aa0000"},
+	}
 
 	tests := []struct {
 		name     string
@@ -231,6 +340,108 @@ func TestHubPublishMergesByEvent(t *testing.T) {
 			},
 			want: Message{Event: "content", Buf: 2, Path: "/b.md", Content: "<p>b</p>\n"},
 		},
+		{
+			name: "theme first sets only theme",
+			messages: []Message{
+				{Event: "theme", Theme: darkTheme},
+			},
+			want: Message{Event: "theme", Theme: darkTheme},
+		},
+		{
+			name: "theme after content keeps fields",
+			messages: []Message{
+				{Event: "cursor", Buf: 1, Row: 10, Winline: 5},
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+				{Event: "theme", Theme: darkTheme},
+			},
+			want: Message{
+				Event:   "theme",
+				Buf:     1,
+				Row:     10,
+				Winline: 5,
+				Path:    "/a.md",
+				Content: "<p>a</p>\n",
+				Theme:   darkTheme,
+			},
+		},
+		{
+			name: "cursor after theme keeps theme",
+			messages: []Message{
+				{Event: "theme", Theme: darkTheme},
+				{Event: "cursor", Buf: 1, Row: 4, Winline: 3},
+			},
+			want: Message{Event: "cursor", Buf: 1, Row: 4, Winline: 3, Theme: darkTheme},
+		},
+		{
+			name: "content after theme keeps theme",
+			messages: []Message{
+				{Event: "theme", Theme: darkTheme},
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+			},
+			want: Message{
+				Event:   "content",
+				Buf:     1,
+				Path:    "/a.md",
+				Content: "<p>a</p>\n",
+				Theme:   darkTheme,
+			},
+		},
+		{
+			name: "same buffer updates after theme keep theme",
+			messages: []Message{
+				{Event: "cursor", Buf: 1, Row: 10, Winline: 5},
+				{Event: "theme", Theme: darkTheme},
+				{Event: "cursor", Buf: 1, Row: 20, Winline: 8},
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+			},
+			want: Message{
+				Event:   "content",
+				Buf:     1,
+				Row:     20,
+				Winline: 8,
+				Path:    "/a.md",
+				Content: "<p>a</p>\n",
+				Theme:   darkTheme,
+			},
+		},
+		{
+			name: "buffer switch after theme preserves theme",
+			messages: []Message{
+				{Event: "theme", Theme: darkTheme},
+				{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"},
+				{Event: "content", Buf: 2, Path: "/b.md", Content: "<p>b</p>\n"},
+			},
+			want: Message{
+				Event:   "content",
+				Buf:     2,
+				Path:    "/b.md",
+				Content: "<p>b</p>\n",
+				Theme:   darkTheme,
+			},
+		},
+		{
+			name: "second theme replaces first",
+			messages: []Message{
+				{Event: "cursor", Buf: 1, Row: 10, Winline: 5},
+				{Event: "theme", Theme: darkTheme},
+				{Event: "theme", Theme: lightTheme},
+			},
+			want: Message{
+				Event:   "theme",
+				Buf:     1,
+				Row:     10,
+				Winline: 5,
+				Theme:   lightTheme,
+			},
+		},
+		{
+			name: "unknown event leaves theme untouched",
+			messages: []Message{
+				{Event: "theme", Theme: darkTheme},
+				{Event: "other", Buf: 2, Row: 9, Theme: lightTheme},
+			},
+			want: Message{Event: "theme", Theme: darkTheme},
+		},
 	}
 
 	for _, tt := range tests {
@@ -246,7 +457,7 @@ func TestHubPublishMergesByEvent(t *testing.T) {
 			if !ok {
 				t.Fatal("hasLatest = false, want true")
 			}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("state = %+v, want %+v", got, tt.want)
 			}
 		})

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +101,7 @@ func readSSERetry(t *testing.T, r *bufio.Reader) {
 	}
 }
 
-func readSSEEvent(t *testing.T, r *bufio.Reader) Message {
+func readSSEPayload(t *testing.T, r *bufio.Reader) string {
 	t.Helper()
 
 	line, err := r.ReadString('\n')
@@ -113,17 +114,25 @@ func readSSEEvent(t *testing.T, r *bufio.Reader) Message {
 
 	raw := strings.TrimSuffix(strings.TrimPrefix(line, "data: "), "\n")
 
-	var m Message
-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		t.Fatalf("unmarshal SSE data %q: %v", raw, err)
-	}
-
 	blank, err := r.ReadString('\n')
 	if err != nil {
 		t.Fatalf("read SSE blank line: %v", err)
 	}
 	if blank != "\n" {
 		t.Fatalf("SSE terminator = %q, want newline", blank)
+	}
+
+	return raw
+}
+
+func readSSEEvent(t *testing.T, r *bufio.Reader) Message {
+	t.Helper()
+
+	raw := readSSEPayload(t, r)
+
+	var m Message
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatalf("unmarshal SSE data %q: %v", raw, err)
 	}
 
 	return m
@@ -270,6 +279,163 @@ func TestEventsSendsMergedSnapshot(t *testing.T) {
 	}
 	if got := readSSEEvent(t, reader); got != want {
 		t.Fatalf("text update = %+v, want %+v", got, want)
+	}
+}
+
+func TestEventsSendsThemeSnapshot(t *testing.T) {
+	t.Parallel()
+
+	h := NewHub()
+	a := renderer.NewAssets()
+	theme := &Theme{
+		Background: "dark",
+		FG:         "#c6ba9f",
+		BG:         "#1d2225",
+		Groups: map[string]string{
+			"h1": "#e77e80",
+			"h2": "",
+		},
+	}
+	h.Publish(Message{Event: "theme", Theme: theme})
+	h.Publish(Message{Event: "cursor", Buf: 1, Row: 12, Winline: 9})
+	h.Publish(Message{Event: "content", Buf: 1, Content: "<p>line one</p>\n"})
+
+	ts := httptest.NewServer(NewHandler(h, a))
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/events", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatalf("GET /events: %v", err)
+	}
+	defer resp.Body.Close()
+
+	reader := bufio.NewReader(resp.Body)
+	readSSERetry(t, reader)
+
+	want := Message{
+		Event:   "content",
+		Buf:     1,
+		Row:     12,
+		Winline: 9,
+		Content: "<p>line one</p>\n",
+		Theme:   theme,
+	}
+	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("snapshot = %+v, want %+v", got, want)
+	}
+}
+
+func TestEventsSendsThemeUpdates(t *testing.T) {
+	t.Parallel()
+
+	h := NewHub()
+	a := renderer.NewAssets()
+	h.Publish(Message{Event: "cursor", Buf: 1, Row: 12, Winline: 9})
+	h.Publish(Message{Event: "content", Buf: 1, Content: "<p>old</p>\n"})
+
+	ts := httptest.NewServer(NewHandler(h, a))
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/events", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatalf("GET /events: %v", err)
+	}
+	defer resp.Body.Close()
+
+	reader := bufio.NewReader(resp.Body)
+	readSSERetry(t, reader)
+
+	raw := readSSEPayload(t, reader)
+	if strings.Contains(raw, `"theme"`) {
+		t.Fatalf("initial snapshot = %s, want theme omitted", raw)
+	}
+
+	theme1 := &Theme{
+		Background:  "dark",
+		FG:          "#c6ba9f",
+		BG:          "#1d2225",
+		SelectionFG: "#000000",
+		SelectionBG: "#4c3743",
+		Groups:      map[string]string{"h1": "#e77e80"},
+	}
+	h.Publish(Message{Event: "theme", Theme: theme1})
+
+	want := Message{
+		Event:   "theme",
+		Buf:     1,
+		Row:     12,
+		Winline: 9,
+		Content: "<p>old</p>\n",
+		Theme:   theme1,
+	}
+	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("theme snapshot = %+v, want %+v", got, want)
+	}
+
+	theme2 := &Theme{
+		Background:  "light",
+		FG:          "#000000",
+		BG:          "#ffffff",
+		SelectionFG: "#ffffff",
+		SelectionBG: "#aa0000",
+		Groups:      map[string]string{"h1": "#aa0000"},
+	}
+	h.Publish(Message{Event: "theme", Theme: theme2})
+
+	want = Message{
+		Event:   "theme",
+		Buf:     1,
+		Row:     12,
+		Winline: 9,
+		Content: "<p>old</p>\n",
+		Theme:   theme2,
+	}
+	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("second theme snapshot = %+v, want %+v", got, want)
+	}
+
+	h.Publish(Message{Event: "cursor", Buf: 1, Row: 20, Winline: 8})
+
+	want = Message{
+		Event:   "cursor",
+		Buf:     1,
+		Row:     20,
+		Winline: 8,
+		Content: "<p>old</p>\n",
+		Theme:   theme2,
+	}
+	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("cursor snapshot = %+v, want %+v", got, want)
+	}
+
+	h.Publish(Message{Event: "content", Buf: 1, Content: "<p>new</p>\n"})
+
+	want = Message{
+		Event:   "content",
+		Buf:     1,
+		Row:     20,
+		Winline: 8,
+		Content: "<p>new</p>\n",
+		Theme:   theme2,
+	}
+	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("content snapshot = %+v, want %+v", got, want)
 	}
 }
 

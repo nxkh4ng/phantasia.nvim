@@ -1,5 +1,6 @@
 local M = {}
 local process = require("phantasia.process")
+local theme = require("phantasia.theme")
 local utils = require("phantasia.utils")
 
 local DEBOUNCE_MS = 50
@@ -74,6 +75,17 @@ local function send_content(buf)
 		buf = buf,
 		path = path,
 		content = table.concat(lines, "\n"),
+	}, M.stop)
+end
+
+local function send_theme()
+	if not process.is_running() then
+		return
+	end
+
+	process.send({
+		event = "theme",
+		theme = theme.get(),
 	}, M.stop)
 end
 
@@ -168,6 +180,22 @@ function M.start()
 		end,
 	})
 
+	vim.api.nvim_create_autocmd("ColorScheme", {
+		group = augroup,
+		callback = function()
+			vim.schedule(send_theme)
+		end,
+	})
+
+	vim.api.nvim_create_autocmd("OptionSet", {
+		group = augroup,
+		pattern = "background",
+		callback = function()
+			vim.schedule(send_theme)
+		end,
+	})
+
+	send_theme()
 	send_content(vim.api.nvim_get_current_buf())
 	send_cursor()
 	vim.notify(string.format("[phantasia] started (pid %d)", pid), vim.log.levels.DEBUG)
@@ -175,6 +203,7 @@ end
 
 function M.stop()
 	if not process.is_running() or state.stopping then
+		vim.notify("[phantasia] not running", vim.log.levels.WARN)
 		return
 	end
 

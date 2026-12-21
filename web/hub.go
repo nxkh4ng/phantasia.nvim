@@ -5,7 +5,17 @@ import "sync"
 const (
 	EventCursor  = "cursor"
 	EventContent = "content"
+	EventTheme   = "theme"
 )
+
+type Theme struct {
+	Background  string            `json:"background"`
+	FG          string            `json:"fg"`
+	BG          string            `json:"bg"`
+	SelectionFG string            `json:"selection_fg"`
+	SelectionBG string            `json:"selection_bg"`
+	Groups      map[string]string `json:"groups"`
+}
 
 type Message struct {
 	Event   string `json:"event"`
@@ -14,6 +24,7 @@ type Message struct {
 	Winline int    `json:"winline"`
 	Content string `json:"content"`
 	Path    string `json:"path,omitempty"`
+	Theme   *Theme `json:"theme,omitempty"`
 }
 
 type Hub struct {
@@ -35,14 +46,18 @@ func (h *Hub) Subscribe() (Message, bool, <-chan struct{}) {
 }
 
 func (h *Hub) Publish(msg Message) {
-	if msg.Event != EventCursor && msg.Event != EventContent {
+	if msg.Event != EventCursor && msg.Event != EventContent && msg.Event != EventTheme {
 		return
 	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	if !h.hasLatest || h.latestMsg.Buf != msg.Buf {
+	if msg.Event == EventTheme {
+		h.latestMsg.Event = EventTheme
+		h.latestMsg.Theme = msg.Theme
+	} else if !h.hasLatest || h.latestMsg.Buf != msg.Buf {
+		msg.Theme = h.latestMsg.Theme
 		h.latestMsg = msg
 	} else {
 		switch msg.Event {

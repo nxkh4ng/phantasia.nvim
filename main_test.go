@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,6 +15,21 @@ func TestRun(t *testing.T) {
 	t.Parallel()
 
 	largeText := strings.Repeat("a", 70*1024)
+	darkTheme := &web.Theme{
+		Background: "dark",
+		FG:         "#c6ba9f",
+		BG:         "",
+		Groups: map[string]string{
+			"h1": "#e77e80",
+			"h2": "",
+		},
+	}
+	lightTheme := &web.Theme{
+		Background: "light",
+		FG:         "#000000",
+		BG:         "#ffffff",
+		Groups:     map[string]string{"h1": "#aa0000"},
+	}
 
 	tests := []struct {
 		name      string
@@ -126,6 +142,88 @@ func TestRun(t *testing.T) {
 				Content: "<p data-line=\"1\">b</p>\n",
 			},
 		},
+		{
+			name:      "theme message alone",
+			input:     `{"event":"theme","theme":{"background":"dark","fg":"#c6ba9f","bg":null,"groups":{"h1":"#e77e80","h2":null}}}` + "\n",
+			wantHas:   true,
+			wantState: web.Message{Event: "theme", Theme: darkTheme},
+		},
+		{
+			name: "content then theme keeps content and path",
+			input: `{"event":"content","buf":1,"path":"/home/me/project/docs/guide.md","content":"a"}` + "\n" +
+				`{"event":"theme","theme":{"background":"light","fg":"#000000","bg":"#ffffff","groups":{"h1":"#aa0000"}}}` + "\n",
+			wantHas: true,
+			wantState: web.Message{
+				Event:   "theme",
+				Buf:     1,
+				Path:    "/home/me/project/docs/guide.md",
+				Content: "<p data-line=\"1\">a</p>\n",
+				Theme:   lightTheme,
+			},
+		},
+		{
+			name: "theme then content keeps theme",
+			input: `{"event":"theme","theme":{"background":"dark","fg":"#c6ba9f","bg":null,"groups":{"h1":"#e77e80","h2":null}}}` + "\n" +
+				`{"event":"content","buf":1,"content":"a"}` + "\n",
+			wantHas: true,
+			wantState: web.Message{
+				Event:   "content",
+				Buf:     1,
+				Content: "<p data-line=\"1\">a</p>\n",
+				Theme:   darkTheme,
+			},
+		},
+		{
+			name: "cursor after theme keeps theme",
+			input: `{"event":"theme","theme":{"background":"dark","fg":"#c6ba9f","bg":null,"groups":{"h1":"#e77e80","h2":null}}}` + "\n" +
+				`{"event":"cursor","buf":1,"row":2,"winline":1}` + "\n",
+			wantHas: true,
+			wantState: web.Message{
+				Event:   "cursor",
+				Buf:     1,
+				Row:     2,
+				Winline: 1,
+				Theme:   darkTheme,
+			},
+		},
+		{
+			name: "second theme replaces first",
+			input: `{"event":"theme","theme":{"background":"dark","fg":"#c6ba9f","bg":null,"groups":{"h1":"#e77e80","h2":null}}}` + "\n" +
+				`{"event":"theme","theme":{"background":"light","fg":"#000000","bg":"#ffffff","groups":{"h1":"#aa0000"}}}` + "\n",
+			wantHas:   true,
+			wantState: web.Message{Event: "theme", Theme: lightTheme},
+		},
+		{
+			name:    "theme message decodes selection colors",
+			input:   `{"event":"theme","theme":{"background":"dark","fg":"#c6ba9f","bg":"#1d2225","selection_fg":"#000000","selection_bg":"#4c3743","groups":{"h1":"#e77e80"}}}` + "\n",
+			wantHas: true,
+			wantState: web.Message{
+				Event: "theme",
+				Theme: &web.Theme{
+					Background:  "dark",
+					FG:          "#c6ba9f",
+					BG:          "#1d2225",
+					SelectionFG: "#000000",
+					SelectionBG: "#4c3743",
+					Groups:      map[string]string{"h1": "#e77e80"},
+				},
+			},
+		},
+		{
+			name:    "theme message decodes null selection fg",
+			input:   `{"event":"theme","theme":{"background":"dark","fg":"#c6ba9f","bg":"#1d2225","selection_fg":null,"selection_bg":"#4c3743","groups":{"h1":"#e77e80"}}}` + "\n",
+			wantHas: true,
+			wantState: web.Message{
+				Event: "theme",
+				Theme: &web.Theme{
+					Background:  "dark",
+					FG:          "#c6ba9f",
+					BG:          "#1d2225",
+					SelectionBG: "#4c3743",
+					Groups:      map[string]string{"h1": "#e77e80"},
+				},
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -144,7 +242,7 @@ func TestRun(t *testing.T) {
 			if ok != tt.wantHas {
 				t.Fatalf("has state = %v, want %v", ok, tt.wantHas)
 			}
-			if got != tt.wantState {
+			if !reflect.DeepEqual(got, tt.wantState) {
 				t.Fatalf("state = %+v, want %+v", got, tt.wantState)
 			}
 		})
@@ -187,6 +285,11 @@ func TestRunUpdatesAssets(t *testing.T) {
 		{
 			name:   "unknown event with path does not set dir",
 			input:  `{"event":"other","buf":1,"path":"/home/me/project/docs/guide.md","content":"a"}` + "\n",
+			wantOK: false,
+		},
+		{
+			name:   "theme event with path does not set dir",
+			input:  `{"event":"theme","buf":1,"path":"/home/me/project/docs/guide.md","content":"a"}` + "\n",
 			wantOK: false,
 		},
 	}

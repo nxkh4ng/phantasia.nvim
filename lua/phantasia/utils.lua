@@ -25,4 +25,11 @@ function M.debounce(timer, delay_ms, fn)
 	timer:start(delay_ms, 0, vim.schedule_wrap(fn))
 end
 
+---Convert 0xRRGGBB to hex color string
+---@param n integer|nil
+---@return string|nil
+function M.convert_to_hex(n)
+	return n and string.format("#%06x", n) or nil
+end
+
 return M
