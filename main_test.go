@@ -1,9 +1,13 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"log/slog"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -312,4 +316,65 @@ func TestRunUpdatesAssets(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCLI(t *testing.T) {
+	t.Parallel()
+
+	bin := buildPhantasia(t)
+
+	t.Run("help lists port flag", func(t *testing.T) {
+		out, err := exec.Command(bin, "-h").CombinedOutput()
+		if err != nil {
+			t.Fatalf("help exit error = %v; output:\n%s", err, out)
+		}
+		for _, want := range []string{"-port", "port to listen on"} {
+			if !strings.Contains(string(out), want) {
+				t.Fatalf("help output missing %q:\n%s", want, out)
+			}
+		}
+	})
+
+	tests := []struct {
+		name string
+		port string
+	}{
+		{name: "negative port", port: "-1"},
+		{name: "port above 65535", port: "65536"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := exec.Command(bin, "-port="+tt.port).CombinedOutput()
+
+			exitErr, ok := errors.AsType[*exec.ExitError](err)
+			if !ok {
+				t.Fatalf("err = %v, want *exec.ExitError; output:\n%s", err, out)
+			}
+			if got := exitErr.ExitCode(); got != 1 {
+				t.Fatalf("exit code = %d, want 1; output:\n%s", got, out)
+			}
+			wantAddr := "127.0.0.1:" + tt.port
+			for _, want := range []string{"listen failed", wantAddr} {
+				if !strings.Contains(string(out), want) {
+					t.Fatalf("output missing %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
+func buildPhantasia(t *testing.T) string {
+	t.Helper()
+
+	name := "phantasia"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	bin := filepath.Join(t.TempDir(), name)
+	cmd := exec.Command("go", "build", "-o", bin, ".")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	return bin
 }

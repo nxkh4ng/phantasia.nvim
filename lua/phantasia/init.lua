@@ -1,6 +1,7 @@
 local M = {}
 local process = require("phantasia.process")
 local theme = require("phantasia.theme")
+local config = require("phantasia.config")
 local utils = require("phantasia.utils")
 
 local DEBOUNCE_MS = 50
@@ -129,6 +130,12 @@ function M.start()
 		return
 	end
 
+	local args = {}
+	local port = config.get().port
+	if port ~= nil then
+		args = { "-port", tostring(port) }
+	end
+
 	state.timer = vim.uv.new_timer()
 	state.cursor_key = nil
 	state.content_key = nil
@@ -136,6 +143,7 @@ function M.start()
 
 	local pid, spawn_err = process.start({
 		binary = binary_path,
+		args = args,
 		on_exit = on_exit,
 		on_stderr = on_stderr,
 	})
@@ -217,7 +225,9 @@ function M.stop()
 	process.stop()
 end
 
-function M.setup()
+function M.setup(opts)
+	config.setup(opts)
+
 	vim.api.nvim_create_user_command("Phantasia", M.start, {})
 	vim.api.nvim_create_user_command("PhantasiaStop", M.stop, {})
 end

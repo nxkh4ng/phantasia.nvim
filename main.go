@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"encoding/json/v2"
 	"errors"
+	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -11,12 +13,13 @@ import (
 	"os"
 	"path/filepath"
 
+	"phantasia.nvim/browser"
 	"phantasia.nvim/renderer"
 	"phantasia.nvim/web"
 )
 
 const (
-	listenAddr = "127.0.0.1:8080"
+	listenHost = "127.0.0.1"
 
 	scanInitBuf = 64 << 10 // 64KiB
 	scanMaxLine = 64 << 20 // 64MiB
@@ -28,15 +31,20 @@ func main() {
 		&slog.HandlerOptions{Level: slog.LevelInfo},
 	))
 
-	ln, err := net.Listen("tcp", listenAddr)
+	port := flag.Int("port", 0, "port to listen on (0 picks a free port)")
+	flag.Parse()
+
+	addr := fmt.Sprintf("%s:%d", listenHost, *port)
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		logger.Error("listen failed",
-			"addr", listenAddr,
+			"addr", addr,
 			"error", err,
 		)
 		os.Exit(1)
 	}
-	logger.Debug("listening", "url", "http://"+ln.Addr().String())
+	url := "http://" + ln.Addr().String() + "/"
+	logger.Debug("listening", "url", url)
 
 	h := web.NewHub()
 	a := renderer.NewAssets()
@@ -47,6 +55,14 @@ func main() {
 			logger.Error("http server stopped", "error", err)
 		}
 	}()
+
+	if err := browser.Open(url); err != nil {
+		logger.Warn(
+			"open browser failed",
+			"url", url,
+			"error", err,
+		)
+	}
 
 	if err := run(os.Stdin, h, a, logger); err != nil {
 		logger.Error("phantasia exited", "error", err)

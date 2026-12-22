@@ -22,6 +22,7 @@ end
 --- Start process
 --- @param opts {
 ---   binary: string,
+---   args?: string[],
 ---   on_exit?: fun(code: integer, signal: integer),
 ---   on_stderr?: fun(data: string)
 --- }
@@ -38,7 +39,7 @@ function M.start(opts)
 
 	---@diagnostic disable-next-line: missing-fields
 	local proc, spawn_err = vim.uv.spawn(opts.binary, {
-		args = {},
+		args = opts.args or {},
 		stdio = { stdin, stdout, stderr },
 	}, function(code, signal)
 		close_handle(state.stdin)
