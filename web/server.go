@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"phantasia.nvim/renderer"
 )
@@ -27,8 +26,7 @@ func NewHandler(h *Hub, a *renderer.Assets) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(root))
-	mux.Handle("GET /{name}", http.FileServerFS(root))
-	mux.HandleFunc("GET /{extension}/{relpath...}", handleAsset(a))
+	mux.HandleFunc("GET /nvim-buf/{buf}/{relpath...}", handleAsset(a))
 	mux.HandleFunc("GET /events", handleEvents(h, retryTimeMS))
 
 	return mux
@@ -36,12 +34,7 @@ func NewHandler(h *Hub, a *renderer.Assets) http.Handler {
 
 func handleAsset(a *renderer.Assets) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		bufStr, ok := strings.CutPrefix(r.PathValue("extension"), "nvimbuf-")
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		buf, err := strconv.Atoi(bufStr)
+		buf, err := strconv.Atoi(r.PathValue("buf"))
 		if err != nil {
 			http.NotFound(w, r)
 			return

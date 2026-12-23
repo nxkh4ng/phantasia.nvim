@@ -34,10 +34,10 @@ func TestRewriteAssetURL(t *testing.T) {
 		want string
 		ok   bool
 	}{
-		{name: "simple", dest: "pic.png", want: "/nvimbuf-3/pic.png", ok: true},
-		{name: "clean nested", dest: "a/./b/../c.png", want: "/nvimbuf-3/a/c.png", ok: true},
-		{name: "encoded space", dest: "a%20b.png", want: "/nvimbuf-3/a%20b.png", ok: true},
-		{name: "literal percent", dest: "a%2520b.png", want: "/nvimbuf-3/a%2520b.png", ok: true},
+		{name: "simple", dest: "pic.png", want: "/nvim-buf/3/pic.png", ok: true},
+		{name: "clean nested", dest: "a/./b/../c.png", want: "/nvim-buf/3/a/c.png", ok: true},
+		{name: "encoded space", dest: "a%20b.png", want: "/nvim-buf/3/a%20b.png", ok: true},
+		{name: "literal percent", dest: "a%2520b.png", want: "/nvim-buf/3/a%2520b.png", ok: true},
 		{name: "empty", dest: ""},
 		{name: "fragment", dest: "#top"},
 		{name: "scheme", dest: "https://example.com/a.png"},

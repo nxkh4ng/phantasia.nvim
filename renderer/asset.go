@@ -60,7 +60,7 @@ func rewriteAssetURL(dest string, buf int) (string, bool) {
 	}
 	finalPath := strings.Join(segments, "/")
 
-	out := fmt.Sprintf("/nvimbuf-%d/%s", buf, finalPath)
+	out := fmt.Sprintf("/nvim-buf/%d/%s", buf, finalPath)
 	if u.RawQuery != "" {
 		out += "?" + u.RawQuery
 	}

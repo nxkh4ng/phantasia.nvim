@@ -65,47 +65,47 @@ func TestMarkdownRender(t *testing.T) {
 		{
 			name:  "relative image rewritten for buffer",
 			input: "![alt](pic.png)",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/pic.png\" alt=\"alt\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/pic.png\" alt=\"alt\"></p>\n",
 		},
 		{
 			name:  "image in subdirectory rewritten",
 			input: "![alt](images/pic.png)",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/images/pic.png\" alt=\"alt\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/images/pic.png\" alt=\"alt\"></p>\n",
 		},
 		{
 			name:  "image path normalized stays inside root",
 			input: "![alt](sub/../pic.png)",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/pic.png\" alt=\"alt\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/pic.png\" alt=\"alt\"></p>\n",
 		},
 		{
 			name:  "image with space is escaped once",
 			input: "![alt](<my pic.png>)",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/my%20pic.png\" alt=\"alt\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/my%20pic.png\" alt=\"alt\"></p>\n",
 		},
 		{
 			name:  "image with unicode is escaped",
 			input: "![alt](ảnh.png)",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/%E1%BA%A3nh.png\" alt=\"alt\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/%E1%BA%A3nh.png\" alt=\"alt\"></p>\n",
 		},
 		{
 			name:  "pre-encoded space is not double encoded",
 			input: "![alt](a%20b.png)",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/a%20b.png\" alt=\"alt\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/a%20b.png\" alt=\"alt\"></p>\n",
 		},
 		{
 			name:  "image with alt and title keeps them",
 			input: "![alt text](pic.png \"Title\")",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/pic.png\" alt=\"alt text\" title=\"Title\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/pic.png\" alt=\"alt text\" title=\"Title\"></p>\n",
 		},
 		{
 			name:  "reference style image is rewritten",
 			input: "![alt][ref]\n\n[ref]: pic.png \"Ref title\"\n",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/pic.png\" alt=\"alt\" title=\"Ref title\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/pic.png\" alt=\"alt\" title=\"Ref title\"></p>\n",
 		},
 		{
 			name:  "image with query and fragment keeps them",
 			input: "![alt](pic.png?v=1#top)",
-			want:  "<p data-line=\"1\"><img src=\"/nvimbuf-7/pic.png?v=1#top\" alt=\"alt\"></p>\n",
+			want:  "<p data-line=\"1\"><img src=\"/nvim-buf/7/pic.png?v=1#top\" alt=\"alt\"></p>\n",
 		},
 		{
 			name:  "external https image is kept",

@@ -3,7 +3,7 @@ ifeq ($(OS), Windows_NT)
 	BIN := bin/phantasia.exe
 endif
 
-.PHONY: vet build test line fix fmt clean verify
+.PHONY: vet build test lint fix fmt clean verify
 
 vet:
 	go vet ./...

@@ -39,6 +39,30 @@ func TestHandlerServesIndex(t *testing.T) {
 	}
 }
 
+func TestHandlerServesModules(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler(NewHub(), renderer.NewAssets())
+	modules := []string{"/js/app.js", "/js/sse.js", "/js/theme.js", "/js/scroll.js"}
+
+	for _, path := range modules {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+			}
+			if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
+				t.Fatalf("Content-Type = %q, want text/javascript", ct)
+			}
+		})
+	}
+}
+
 func TestHandlerMethodsAndMissingPath(t *testing.T) {
 	t.Parallel()
 
@@ -487,83 +511,83 @@ func TestHandlerServesAssets(t *testing.T) {
 		{
 			name:     "file served",
 			method:   http.MethodGet,
-			path:     "/nvimbuf-7/pic.png",
+			path:     "/nvim-buf/7/pic.png",
 			want:     http.StatusOK,
 			wantBody: "PNGDATA",
 		},
 		{
 			name:     "nested file served",
 			method:   http.MethodGet,
-			path:     "/nvimbuf-7/images/nested.png",
+			path:     "/nvim-buf/7/images/nested.png",
 			want:     http.StatusOK,
 			wantBody: "NESTED",
 		},
 		{
 			name:     "percent encoded unicode file served",
 			method:   http.MethodGet,
-			path:     "/nvimbuf-7/" + url.PathEscape("ảnh đẹp.png"),
+			path:     "/nvim-buf/7/" + url.PathEscape("ảnh đẹp.png"),
 			want:     http.StatusOK,
 			wantBody: "UNICODE",
 		},
 		{
 			name:   "unknown buffer",
 			method: http.MethodGet,
-			path:   "/nvimbuf-8/pic.png",
+			path:   "/nvim-buf/8/pic.png",
 			want:   http.StatusNotFound,
 		},
 		{
 			name:   "invalid buffer",
 			method: http.MethodGet,
-			path:   "/nvimbuf-x/pic.png",
+			path:   "/nvim-buf/x/pic.png",
 			want:   http.StatusNotFound,
 		},
 		{
 			name:   "missing file",
 			method: http.MethodGet,
-			path:   "/nvimbuf-7/missing.png",
+			path:   "/nvim-buf/7/missing.png",
 			want:   http.StatusNotFound,
 		},
 		{
 			name:   "directory not served",
 			method: http.MethodGet,
-			path:   "/nvimbuf-7/images",
+			path:   "/nvim-buf/7/images",
 			want:   http.StatusNotFound,
 		},
 		{
 			name:   "empty relpath",
 			method: http.MethodGet,
-			path:   "/nvimbuf-7/",
+			path:   "/nvim-buf/7/",
 			want:   http.StatusNotFound,
 		},
 		{
 			name:   "encoded parent traversal",
 			method: http.MethodGet,
-			path:   "/nvimbuf-7/%2e%2e/secret.png",
+			path:   "/nvim-buf/7/%2e%2e/secret.png",
 			want:   http.StatusNotFound,
 		},
 		{
 			name:   "literal parent traversal redirects away",
 			method: http.MethodGet,
-			path:   "/nvimbuf-7/../secret.png",
+			path:   "/nvim-buf/7/../secret.png",
 			want:   http.StatusTemporaryRedirect,
 		},
 		{
 			name:        "symlink escaping root",
 			method:      http.MethodGet,
-			path:        "/nvimbuf-7/escape.png",
+			path:        "/nvim-buf/7/escape.png",
 			needSymlink: true,
 			want:        http.StatusNotFound,
 		},
 		{
 			name:   "post not allowed",
 			method: http.MethodPost,
-			path:   "/nvimbuf-7/pic.png",
+			path:   "/nvim-buf/7/pic.png",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
 			name:   "head returns no body",
 			method: http.MethodHead,
-			path:   "/nvimbuf-7/pic.png",
+			path:   "/nvim-buf/7/pic.png",
 			want:   http.StatusOK,
 		},
 	}
