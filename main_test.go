@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"io"
 	"log/slog"
 	"os/exec"
 	"path/filepath"
@@ -236,7 +235,7 @@ func TestRun(t *testing.T) {
 
 			h := web.NewHub()
 			a := renderer.NewAssets()
-			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			logger := slog.New(slog.DiscardHandler)
 
 			if err := run(strings.NewReader(tt.input), h, a, logger); err != nil {
 				t.Fatalf("run() error = %v, want nil", err)
@@ -304,7 +303,7 @@ func TestRunUpdatesAssets(t *testing.T) {
 
 			h := web.NewHub()
 			a := renderer.NewAssets()
-			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			logger := slog.New(slog.DiscardHandler)
 
 			if err := run(strings.NewReader(tt.input), h, a, logger); err != nil {
 				t.Fatalf("run() error = %v, want nil", err)
@@ -324,6 +323,8 @@ func TestCLI(t *testing.T) {
 	bin := buildPhantasia(t)
 
 	t.Run("help lists port flag", func(t *testing.T) {
+		t.Parallel()
+
 		out, err := exec.Command(bin, "-h").CombinedOutput()
 		if err != nil {
 			t.Fatalf("help exit error = %v; output:\n%s", err, out)
@@ -344,6 +345,8 @@ func TestCLI(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			out, err := exec.Command(bin, "-port="+tt.port).CombinedOutput()
 
 			exitErr, ok := errors.AsType[*exec.ExitError](err)

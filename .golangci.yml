@@ -10,7 +10,10 @@ linters:
     - errorlint
     - misspell
     - nilerr
+    - nilnesserr
     - nolintlint
+    - sloglint
+    - tparallel
   settings:
     errcheck:
       check-type-assertions: true
@@ -25,10 +28,6 @@ linters:
       - comments
       - common-false-positives
       - std-error-handling
-    rules:
-      - path: _test\.go
-        linters:
-          - bodyclose
 
 formatters:
   enable:
