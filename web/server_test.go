@@ -162,6 +162,77 @@ func readSSEEvent(t *testing.T, r *bufio.Reader) Message {
 	return m
 }
 
+func assertJSONKeys(t *testing.T, raw string, want ...string) {
+	t.Helper()
+
+	var got map[string]any
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("unmarshal SSE data %q: %v", raw, err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("JSON keys = %v, want %v", got, want)
+	}
+	for _, key := range want {
+		if _, ok := got[key]; !ok {
+			t.Fatalf("JSON missing key %q in %s", key, raw)
+		}
+	}
+}
+
+func TestEventsSendsOnlyEventFields(t *testing.T) {
+	t.Parallel()
+
+	h := NewHub()
+	a := renderer.NewAssets()
+	theme := &Theme{Background: "dark"}
+
+	h.Publish(Message{Event: "theme", Theme: theme})
+	h.Publish(Message{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"})
+	h.Publish(Message{Event: "cursor", Buf: 1, Row: 5, Winline: 2})
+
+	ts := httptest.NewServer(NewHandler(h, a))
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/events", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatalf("GET /events: %v", err)
+	}
+	defer resp.Body.Close()
+
+	reader := bufio.NewReader(resp.Body)
+	readSSERetry(t, reader)
+
+	snapshot := readSSEPayload(t, reader)
+	assertJSONKeys(t, snapshot, "event", "buf", "row", "winline", "content", "path", "theme")
+
+	h.Publish(Message{Event: "cursor", Buf: 1, Row: 6, Winline: 3})
+	raw := readSSEPayload(t, reader)
+	assertJSONKeys(t, raw, "event", "buf", "row", "winline")
+
+	h.Publish(Message{Event: "content", Buf: 1, Content: ""})
+	raw = readSSEPayload(t, reader)
+	assertJSONKeys(t, raw, "event", "buf", "content")
+	if !strings.Contains(raw, `"content":""`) {
+		t.Fatalf("empty content delta = %s, want explicit empty content", raw)
+	}
+
+	h.Publish(Message{Event: "content", Buf: 1, Path: "/a.md", Content: "<p>a</p>\n"})
+	raw = readSSEPayload(t, reader)
+	assertJSONKeys(t, raw, "event", "buf", "path", "content")
+
+	h.Publish(Message{Event: "theme", Theme: theme})
+	raw = readSSEPayload(t, reader)
+	assertJSONKeys(t, raw, "event", "theme")
+}
+
 func TestEventsSendsSnapshotAndUpdates(t *testing.T) {
 	t.Parallel()
 
@@ -286,7 +357,6 @@ func TestEventsSendsMergedSnapshot(t *testing.T) {
 		Buf:     1,
 		Row:     20,
 		Winline: 8,
-		Content: "<p>line one\nline two</p>\n",
 	}
 	if got := readSSEEvent(t, reader); got != want {
 		t.Fatalf("cursor update = %+v, want %+v", got, want)
@@ -297,8 +367,6 @@ func TestEventsSendsMergedSnapshot(t *testing.T) {
 	want = Message{
 		Event:   "content",
 		Buf:     1,
-		Row:     20,
-		Winline: 8,
 		Content: "<p>new\nbody</p>\n",
 	}
 	if got := readSSEEvent(t, reader); got != want {
@@ -401,12 +469,8 @@ func TestEventsSendsThemeUpdates(t *testing.T) {
 	h.Publish(Message{Event: "theme", Theme: theme1})
 
 	want := Message{
-		Event:   "theme",
-		Buf:     1,
-		Row:     12,
-		Winline: 9,
-		Content: "<p>old</p>\n",
-		Theme:   theme1,
+		Event: "theme",
+		Theme: theme1,
 	}
 	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
 		t.Fatalf("theme snapshot = %+v, want %+v", got, want)
@@ -423,12 +487,8 @@ func TestEventsSendsThemeUpdates(t *testing.T) {
 	h.Publish(Message{Event: "theme", Theme: theme2})
 
 	want = Message{
-		Event:   "theme",
-		Buf:     1,
-		Row:     12,
-		Winline: 9,
-		Content: "<p>old</p>\n",
-		Theme:   theme2,
+		Event: "theme",
+		Theme: theme2,
 	}
 	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
 		t.Fatalf("second theme snapshot = %+v, want %+v", got, want)
@@ -441,8 +501,6 @@ func TestEventsSendsThemeUpdates(t *testing.T) {
 		Buf:     1,
 		Row:     20,
 		Winline: 8,
-		Content: "<p>old</p>\n",
-		Theme:   theme2,
 	}
 	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
 		t.Fatalf("cursor snapshot = %+v, want %+v", got, want)
@@ -453,10 +511,7 @@ func TestEventsSendsThemeUpdates(t *testing.T) {
 	want = Message{
 		Event:   "content",
 		Buf:     1,
-		Row:     20,
-		Winline: 8,
 		Content: "<p>new</p>\n",
-		Theme:   theme2,
 	}
 	if got := readSSEEvent(t, reader); !reflect.DeepEqual(got, want) {
 		t.Fatalf("content snapshot = %+v, want %+v", got, want)

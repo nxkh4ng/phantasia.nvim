@@ -242,7 +242,7 @@ func TestRun(t *testing.T) {
 				t.Fatalf("run() error = %v, want nil", err)
 			}
 
-			got, ok, _ := h.Subscribe()
+			_, got, ok := h.Subscribe()
 			if ok != tt.wantHas {
 				t.Fatalf("has state = %v, want %v", ok, tt.wantHas)
 			}

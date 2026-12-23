@@ -1,6 +1,10 @@
 package web
 
-import "sync"
+import (
+	"cmp"
+	"slices"
+	"sync"
+)
 
 const (
 	EventCursor  = "cursor"
@@ -27,32 +31,99 @@ type Message struct {
 	Theme   *Theme `json:"theme,omitempty"`
 }
 
+type storedEvent struct {
+	message Message
+	version uint64
+	order   uint64
+}
+
 type Hub struct {
-	mu          sync.Mutex
-	latestMsg   Message
-	hasLatest   bool
-	nextPublish chan struct{}
+	mu        sync.Mutex
+	latestMsg Message
+	hasLatest bool
+	events    map[string]storedEvent
+	order     uint64
+	changed   chan struct{}
+}
+
+type Subscription struct {
+	hub  *Hub
+	seen map[string]uint64
 }
 
 func NewHub() *Hub {
-	return &Hub{nextPublish: make(chan struct{})}
+	return &Hub{
+		events: map[string]storedEvent{
+			EventCursor:  {},
+			EventContent: {},
+			EventTheme:   {},
+		},
+		changed: make(chan struct{}),
+	}
 }
 
-func (h *Hub) Subscribe() (Message, bool, <-chan struct{}) {
+func (h *Hub) Subscribe() (*Subscription, Message, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	return h.latestMsg, h.hasLatest, h.nextPublish
+	sub := &Subscription{
+		hub:  h,
+		seen: make(map[string]uint64, len(h.events)),
+	}
+	for event, stored := range h.events {
+		sub.seen[event] = stored.version
+	}
+	return sub, h.latestMsg, h.hasLatest
+}
+
+func (s *Subscription) Updates() ([]Message, <-chan struct{}) {
+	h := s.hub
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	var events []storedEvent
+	for event, stored := range h.events {
+		if stored.version > s.seen[event] {
+			s.seen[event] = stored.version
+			events = append(events, stored)
+		}
+	}
+
+	slices.SortFunc(events, func(a, b storedEvent) int {
+		return cmp.Compare(a.order, b.order)
+	})
+
+	updates := make([]Message, len(events))
+	for i := range events {
+		updates[i] = events[i].message
+	}
+	return updates, h.changed
 }
 
 func (h *Hub) Publish(msg Message) {
-	if msg.Event != EventCursor && msg.Event != EventContent && msg.Event != EventTheme {
-		return
-	}
-
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	current, ok := h.events[msg.Event]
+	if !ok {
+		return
+	}
+
+	h.mergeLatest(msg)
+
+	h.order++
+	h.events[msg.Event] = storedEvent{
+		message: msg,
+		version: current.version + 1,
+		order:   h.order,
+	}
+
+	close(h.changed)
+	h.changed = make(chan struct{})
+}
+
+func (h *Hub) mergeLatest(msg Message) {
 	if msg.Event == EventTheme {
 		h.latestMsg.Event = EventTheme
 		h.latestMsg.Theme = msg.Theme
@@ -72,7 +143,4 @@ func (h *Hub) Publish(msg Message) {
 		}
 	}
 	h.hasLatest = true
-
-	close(h.nextPublish)
-	h.nextPublish = make(chan struct{})
 }

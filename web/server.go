@@ -71,6 +71,50 @@ func handleAsset(a *renderer.Assets) http.HandlerFunc {
 	}
 }
 
+type cursorPayload struct {
+	Event   string `json:"event"`
+	Buf     int    `json:"buf"`
+	Row     int    `json:"row"`
+	Winline int    `json:"winline"`
+}
+
+type contentPayload struct {
+	Event   string `json:"event"`
+	Buf     int    `json:"buf"`
+	Path    string `json:"path,omitempty"`
+	Content string `json:"content"`
+}
+
+type themePayload struct {
+	Event string `json:"event"`
+	Theme *Theme `json:"theme"`
+}
+
+func encodeEvent(msg Message) ([]byte, error) {
+	switch msg.Event {
+	case EventCursor:
+		return json.Marshal(cursorPayload{
+			Event:   EventCursor,
+			Buf:     msg.Buf,
+			Row:     msg.Row,
+			Winline: msg.Winline,
+		})
+	case EventContent:
+		return json.Marshal(contentPayload{
+			Event:   EventContent,
+			Buf:     msg.Buf,
+			Path:    msg.Path,
+			Content: msg.Content,
+		})
+	case EventTheme:
+		return json.Marshal(themePayload{
+			Event: EventTheme,
+			Theme: msg.Theme,
+		})
+	}
+	return nil, fmt.Errorf("encode event: invalid event %q", msg.Event)
+}
+
 func handleEvents(h *Hub, retryTimeMS int) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
@@ -85,10 +129,22 @@ func handleEvents(h *Hub, retryTimeMS int) http.HandlerFunc {
 		fmt.Fprintf(w, "retry: %d\n\n", retryTimeMS)
 		flusher.Flush()
 
+		sub, snapshot, hasSnapshot := h.Subscribe()
+		if hasSnapshot {
+			payload, err := json.Marshal(snapshot)
+			if err != nil {
+				return
+			}
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", payload); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+
 		for {
-			latestMsg, hasLatest, nextPublish := h.Subscribe()
-			if hasLatest {
-				payload, err := json.Marshal(latestMsg)
+			updates, changed := sub.Updates()
+			for _, msg := range updates {
+				payload, err := encodeEvent(msg)
 				if err != nil {
 					return
 				}
@@ -99,7 +155,7 @@ func handleEvents(h *Hub, retryTimeMS int) http.HandlerFunc {
 			}
 
 			select {
-			case <-nextPublish:
+			case <-changed:
 			case <-r.Context().Done():
 				return
 			}

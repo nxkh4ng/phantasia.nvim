@@ -7,7 +7,10 @@ const cursorEL = document.getElementById("cursor");
 const previewEL = document.getElementById("preview");
 
 let lastRow = 0;
+let lastBuf = 0;
+let lastWinline = 0;
 let lastContent = null;
+let lastEvent = "";
 
 subscribe("/events", {
   onOpen: () => {
@@ -17,23 +20,38 @@ subscribe("/events", {
     statusEL.textContent = "reconnecting...";
   },
   onMessage: (msg) => {
+    if (msg.event) {
+      lastEvent = msg.event;
+    }
     if (msg.theme) {
       applyTheme(msg.theme);
     }
-
-    cursorEL.textContent = `event=${msg.event} buf=${msg.buf} row=${msg.row} winline=${msg.winline}`;
-
-    const content = msg.content ?? "";
-    if (content !== lastContent) {
-      lastContent = content;
-      previewEL.innerHTML = content;
+    if (msg.buf !== undefined) {
+      lastBuf = msg.buf;
+    }
+    if (msg.winline !== undefined) {
+      lastWinline = msg.winline;
     }
 
-    const row = Number(msg.row ?? 0);
-    if (row > 0 && (msg.event !== "theme" || row !== lastRow)) {
-      lastRow = row;
-      scrollToSourceLine(previewEL, row);
+    let contentChanged = false;
+    if (msg.content !== undefined && msg.content !== lastContent) {
+      lastContent = msg.content;
+      previewEL.innerHTML = msg.content;
+      contentChanged = true;
     }
+
+    let rowChanged = false;
+    if (msg.row !== undefined) {
+      lastRow = Number(msg.row);
+      rowChanged = true;
+    }
+
+    if (lastRow > 0 && (contentChanged || rowChanged)) {
+      scrollToSourceLine(previewEL, lastRow);
+    }
+
+    cursorEL.textContent =
+      `event=${lastEvent} buf=${lastBuf} row=${lastRow} winline=${lastWinline}`;
   },
 });
 
