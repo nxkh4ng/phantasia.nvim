@@ -2,35 +2,28 @@ import { scrollToSourceLine } from "./scroll.js";
 import { subscribe } from "./sse.js";
 import { applyTheme } from "./theme.js";
 
-const statusEL = document.getElementById("status");
-const cursorEL = document.getElementById("cursor");
+const connectionEL = document.getElementById("connection");
+const connectionLabelEL = connectionEL.querySelector(".connection-label");
 const previewEL = document.getElementById("preview");
 
+function setConnection(state, label) {
+  connectionEL.dataset.state = state;
+  connectionLabelEL.textContent = label;
+}
+
 let lastRow = 0;
-let lastBuf = 0;
-let lastWinline = 0;
 let lastContent = null;
-let lastEvent = "";
 
 subscribe("/events", {
   onOpen: () => {
-    statusEL.textContent = "connected";
+    setConnection("connected", "CONNECTED");
   },
   onError: () => {
-    statusEL.textContent = "reconnecting...";
+    setConnection("disconnected", "DISCONNECTED");
   },
   onMessage: (msg) => {
-    if (msg.event) {
-      lastEvent = msg.event;
-    }
     if (msg.theme) {
       applyTheme(msg.theme);
-    }
-    if (msg.buf !== undefined) {
-      lastBuf = msg.buf;
-    }
-    if (msg.winline !== undefined) {
-      lastWinline = msg.winline;
     }
 
     let contentChanged = false;
@@ -49,9 +42,6 @@ subscribe("/events", {
     if (lastRow > 0 && (contentChanged || rowChanged)) {
       scrollToSourceLine(previewEL, lastRow);
     }
-
-    cursorEL.textContent =
-      `event=${lastEvent} buf=${lastBuf} row=${lastRow} winline=${lastWinline}`;
   },
 });
 

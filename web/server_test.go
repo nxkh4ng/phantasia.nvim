@@ -34,8 +34,17 @@ func TestHandlerServesIndex(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 		t.Fatalf("Content-Type = %q, want text/html", ct)
 	}
-	if !strings.Contains(rec.Body.String(), "<title>phantasia.nvim</title>") {
-		t.Fatalf("body does not contain title:\n%s", rec.Body.String())
+	body := rec.Body.String()
+	if !strings.Contains(body, "<title>phantasia.nvim</title>") {
+		t.Fatalf("body does not contain title:\n%s", body)
+	}
+	if !strings.Contains(body, `id="connection"`) {
+		t.Fatalf("body does not contain connection badge:\n%s", body)
+	}
+	for _, old := range []string{`id="status-line"`, `id="cursor"`} {
+		if strings.Contains(body, old) {
+			t.Fatalf("body still contains debug element %q:\n%s", old, body)
+		}
 	}
 }
 

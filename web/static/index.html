@@ -8,9 +8,13 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <p id="status-line">Status: <span id="status">connecting...</span></p>
-    <pre id="cursor">waiting for cursor...</pre>
     <div id="preview">waiting for content...</div>
+    <div id="connection-layer">
+      <div id="connection" role="status" aria-live="polite" data-state="connecting">
+        <span class="connection-label">CONNECTING</span>
+        <span class="connection-glyph" aria-hidden="true">■</span>
+      </div>
+    </div>
 
     <script type="module" src="/js/app.js"></script>
   </body>

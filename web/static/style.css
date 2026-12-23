@@ -4,9 +4,16 @@
   box-sizing: border-box;
 }
 
+:root {
+  --border: color-mix(in srgb, var(--fg) 40%, var(--bg));
+  --border-strong: color-mix(in srgb, var(--fg) 60%, var(--bg));
+  --table-stripe: color-mix(in srgb, var(--fg) 7%, var(--bg));
+}
+
 body {
   background-color: var(--bg);
   color: var(--fg);
+  font-family: monospace;
 }
 
 ::selection {
@@ -14,13 +21,60 @@ body {
   color: var(--selection-fg, inherit);
 }
 
-#preview {
+#connection-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: calc(80ch + var(--page-pad) + var(--page-pad));
+  margin: 0 auto;
+  padding: 0 var(--page-pad) 1ch;
+  pointer-events: none;
+}
+
+#connection {
+  display: inline-flex;
+  gap: 1ch;
+  align-items: center;
+  padding: 0 1ch;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  white-space: nowrap;
+  border-radius: 0;
+  background-color: var(--bg);
+  color: var(--fg);
+  pointer-events: none;
+  user-select: none;
+  font-weight: bold;
+  letter-spacing: 0.15ch;
+}
+
+#connection[data-state="connected"] {
+  background-color: color-mix(in srgb, var(--fg-diagnostic-ok) 20%, var(--bg));
+  color: var(--fg-diagnostic-ok, var(--fg));
+}
+
+#connection[data-state="connecting"] {
+  background-color: color-mix(in srgb, var(--fg-diagnostic-warn) 20%, var(--bg));
+  color: var(--fg-diagnostic-warn, var(--fg));
+}
+
+#connection[data-state="disconnected"] {
+  background-color: color-mix(in srgb, var(--fg-diagnostic-error) 20%, var(--bg));
+  color: var(--fg-diagnostic-error, var(--fg));
+}
+
+#preview,
+#connection-layer {
   --page-pad: clamp(2ch, 4vw, 4ch);
-  --border: color-mix(in srgb, var(--fg) 40%, var(--bg));
-  --border-strong: color-mix(in srgb, var(--fg) 60%, var(--bg));
-  font-family: monospace;
   font-size: 1rem;
   line-height: 1.6;
+}
+
+#preview {
   width: 100%;
   max-width: calc(80ch + var(--page-pad) + var(--page-pad));
   margin: 0.5lh auto clamp(1.5lh, 6vw, 3lh);
@@ -181,7 +235,7 @@ body {
   padding: 0 1ch;
   white-space: break-spaces;
   color: var(--fg-code-inline, inherit);
-  background-color: color-mix(in srgb, var(--fg) 10%, var(--bg));
+  background-color: color-mix(in srgb, var(--fg-code-inline) 20%, var(--bg));
 }
 
 #preview pre {
@@ -226,6 +280,10 @@ body {
   color: var(--fg-table-heading, inherit);
 }
 
+#preview tbody tr:nth-child(odd) > * {
+  background-color: var(--table-stripe);
+}
+
 #preview img {
   max-width: 100%;
   height: auto;
@@ -239,7 +297,8 @@ body {
 }
 
 @media (min-width: 48rem) {
-  #preview {
+  #preview,
+  #connection-layer {
     font-size: 1.0625rem;
   }
 }
