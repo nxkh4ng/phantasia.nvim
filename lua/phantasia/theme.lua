@@ -23,6 +23,8 @@ local COLOR_GROUPS = {
 	quote = "@markup.quote.markdown",
 	table_heading = "@markup.heading.markdown",
 
+	diagnostic_info = "DiagnosticInfo",
+	diagnostic_hint = "DiagnosticHint",
 	diagnostic_ok = "DiagnosticOk",
 	diagnostic_warn = "DiagnosticWarn",
 	diagnostic_error = "DiagnosticError",

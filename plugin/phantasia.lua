@@ -1,1 +1,1 @@
-require("phantasia")
+require("phantasia").setup()

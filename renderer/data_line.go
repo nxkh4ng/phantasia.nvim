@@ -20,7 +20,8 @@ func stampDataLines(doc ast.Node, src []byte) error {
 		}
 
 		switch n.Kind() {
-		case ast.KindHeading,
+		case alertNodeKind,
+			ast.KindHeading,
 			ast.KindParagraph,
 			ast.KindListItem,
 			ast.KindThematicBreak,

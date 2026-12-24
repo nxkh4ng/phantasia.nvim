@@ -19,10 +19,16 @@ type Markdown struct {
 func NewMarkdown() *Markdown {
 	return &Markdown{
 		parser: parser.New(
-			parser.WithExtensions(extension.NewGFMParser()),
+			parser.WithExtensions(
+				extension.NewGFMParser(),
+				newAlertParserExtension(),
+			),
 		),
 		renderer: html.New(
-			html.WithExtensions(extension.NewGFMHTMLRenderer()),
+			html.WithExtensions(
+				extension.NewGFMHTMLRenderer(),
+				newAlertHTMLRendererExtension(),
+			),
 			html.WithNodeRendererDecorator(ast.KindCodeBlock, codeBlockAnchor),
 		),
 	}
