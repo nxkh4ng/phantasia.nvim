@@ -158,10 +158,40 @@ func TestMarkdownRender(t *testing.T) {
 			want:  "<h1 data-line=\"1\">Hi</h1>\n<p data-line=\"3\">first\nsecond</p>\n",
 		},
 		{
-			name:  "fenced code block anchor",
+			name:  "fenced code block chrome",
 			input: "para\n\n```go\nfmt.Println(\"hi\")\n```",
 			want: "<p data-line=\"1\">para</p>\n" +
-				"<div data-line=\"3\"></div><pre><code class=\"language-go\">fmt.Println(&quot;hi&quot;)\n</code></pre>\n",
+				"<div class=\"code-block\" data-line=\"3\">" +
+				"<button type=\"button\" class=\"code-copy\" aria-label=\"Copy code\" " +
+				"title=\"Copy to clipboard\">Copy</button>" +
+				"<pre><code class=\"language-go\">" +
+				"fmt.Println(&quot;hi&quot;)\n</code></pre>\n</div>\n",
+		},
+		{
+			name:  "fenced code block without language",
+			input: "para\n\n```\nplain\n```",
+			want: "<p data-line=\"1\">para</p>\n" +
+				"<div class=\"code-block\" data-line=\"3\">" +
+				"<button type=\"button\" class=\"code-copy\" aria-label=\"Copy code\" " +
+				"title=\"Copy to clipboard\">Copy</button>" +
+				"<pre><code>plain\n</code></pre>\n</div>\n",
+		},
+		{
+			name:  "indented code block",
+			input: "    indented\n",
+			want: "<div class=\"code-block\" data-line=\"1\">" +
+				"<button type=\"button\" class=\"code-copy\" aria-label=\"Copy code\" " +
+				"title=\"Copy to clipboard\">Copy</button>" +
+				"<pre><code>indented\n</code></pre>\n</div>\n",
+		},
+		{
+			name:  "code block language is escaped",
+			input: "```a<b&c\nx\n```",
+			want: "<div class=\"code-block\" data-line=\"1\">" +
+				"<button type=\"button\" class=\"code-copy\" aria-label=\"Copy code\" " +
+				"title=\"Copy to clipboard\">Copy</button>" +
+				"<pre><code class=\"language-a&lt;b&amp;c\">" +
+				"x\n</code></pre>\n</div>\n",
 		},
 		{
 			name:  "thematic break line",

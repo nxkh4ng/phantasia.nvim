@@ -284,7 +284,45 @@ body {
   padding: 0.05lh 1ch;
   white-space: break-spaces;
   color: var(--fg-code-inline, inherit);
-  background-color: color-mix(in srgb, var(--fg-code-inline) 20%, var(--bg));
+  background-color: color-mix(in srgb, var(--fg-code-inline) 15%, var(--bg));
+}
+
+#preview .code-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 0 1lh;
+  max-width: 100%;
+  background-color: color-mix(in srgb, var(--fg) 6%, var(--bg));
+}
+
+#preview .code-copy {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: end;
+  position: sticky;
+  top: 0.5lh;
+  z-index: 1;
+  margin: 0;
+  transform: translate(-1ch, 0.5lh);
+  padding: 0.25lh 0.8ch;
+  background-color: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  font-size: 0.85em;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  font-family: monospace;
+}
+
+#preview .code-copy:hover {
+  background-color: var(--selection-bg, color-mix(in srgb, var(--fg) 10%, var(--bg)));
+  color: var(--selection-fg, var(--fg));
+}
+
+#preview .code-copy:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 #preview pre {
@@ -297,6 +335,13 @@ body {
   word-break: normal;
   color: var(--fg-code-block, inherit);
   background-color: color-mix(in srgb, var(--fg) 6%, var(--bg));
+}
+
+#preview .code-block pre {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  background-color: transparent;
 }
 
 #preview pre code {

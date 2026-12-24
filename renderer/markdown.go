@@ -29,7 +29,7 @@ func NewMarkdown() *Markdown {
 				extension.NewGFMHTMLRenderer(),
 				newAlertHTMLRendererExtension(),
 			),
-			html.WithNodeRendererDecorator(ast.KindCodeBlock, codeBlockAnchor),
+			html.WithNodeRendererDecorator(ast.KindCodeBlock, codeBlockFrame),
 		),
 	}
 }

@@ -204,8 +204,11 @@ func TestMarkdownAlerts(t *testing.T) {
 				"<ul>\n" +
 				"<li data-line=\"5\">item</li>\n" +
 				"</ul>\n" +
-				"<div data-line=\"7\"></div><pre><code class=\"language-go\">" +
-				"fmt.Println(&quot;hi&quot;)\n</code></pre>\n" +
+				"<div class=\"code-block\" data-line=\"7\">" +
+				"<button type=\"button\" class=\"code-copy\" aria-label=\"Copy code\" " +
+				"title=\"Copy to clipboard\">Copy</button>" +
+				"<pre><code class=\"language-go\">" +
+				"fmt.Println(&quot;hi&quot;)\n</code></pre>\n</div>\n" +
 				"</div>\n",
 		},
 		{

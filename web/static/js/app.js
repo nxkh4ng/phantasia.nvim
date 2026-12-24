@@ -1,3 +1,4 @@
+import { bindCodeBlockCopy } from "./code-block.js";
 import { scrollToSourceLine } from "./scroll.js";
 import { subscribe } from "./sse.js";
 import { applyTheme } from "./theme.js";
@@ -5,6 +6,8 @@ import { applyTheme } from "./theme.js";
 const connectionEL = document.getElementById("connection");
 const connectionLabelEL = connectionEL.querySelector(".connection-label");
 const previewEL = document.getElementById("preview");
+
+bindCodeBlockCopy(previewEL);
 
 function setConnection(state, label) {
   connectionEL.dataset.state = state;
