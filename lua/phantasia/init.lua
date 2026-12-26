@@ -164,7 +164,7 @@ function M.start()
 
 	local binary_path = utils.get_binary_path("phantasia")
 	if not binary_path then
-		utils.notify('preview binary not found (run "make build")', vim.log.levels.ERROR)
+		utils.notify("preview binary not found", vim.log.levels.ERROR)
 		return
 	end
 
