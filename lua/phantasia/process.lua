@@ -6,6 +6,8 @@ local state = {
 	stdin = nil,
 	stdout = nil,
 	stderr = nil,
+	exiting = false,
+	generation = 0,
 }
 
 local function close_handle(handle)
@@ -27,7 +29,7 @@ end
 
 ---@return boolean
 function M.is_running()
-	return state.proc ~= nil
+	return state.proc ~= nil or state.exiting
 end
 
 ---@param opts {
@@ -39,32 +41,57 @@ end
 ---@return integer|nil pid
 ---@return string|integer|nil err
 function M.start(opts)
-	if state.proc then
+	if state.proc or state.exiting then
 		return nil, "already running"
 	end
+
+	state.generation = state.generation + 1
+	local generation = state.generation
 
 	local stdin = assert(vim.uv.new_pipe(false))
 	local stdout = assert(vim.uv.new_pipe(false))
 	local stderr = assert(vim.uv.new_pipe(false))
 
+	local proc
+	local spawn_err
 	---@diagnostic disable-next-line: missing-fields
-	local proc, spawn_err = vim.uv.spawn(opts.binary, {
+	proc, spawn_err = vim.uv.spawn(opts.binary, {
 		args = opts.args or {},
 		stdio = { stdin, stdout, stderr },
 	}, function(code, signal)
-		close_handle(state.stdin)
-		close_handle(state.stdout)
-		close_handle(state.stderr)
+		if generation ~= state.generation then
+			close_handle(stdin)
+			close_handle(stdout)
+			close_handle(stderr)
+			close_handle(proc)
+			return
+		end
+
+		close_handle(stdin)
+		close_handle(stdout)
+		close_handle(stderr)
+		close_handle(proc)
+
 		state.stdin = nil
 		state.stdout = nil
 		state.stderr = nil
 		state.proc = nil
+		state.exiting = true
 
-		if opts.on_exit then
-			vim.schedule(function()
-				opts.on_exit(code, signal)
-			end)
-		end
+		vim.schedule(function()
+			local ok, err = true, nil
+			if opts.on_exit then
+				ok, err = pcall(opts.on_exit, code, signal)
+			end
+			state.exiting = false
+			if not ok then
+				utils.notify("preview cleanup failed", vim.log.levels.ERROR)
+				local detail = utils.sanitize_detail(err)
+				if detail ~= "" then
+					utils.notify("cleanup error, " .. detail, vim.log.levels.DEBUG)
+				end
+			end
+		end)
 	end)
 
 	if not proc then
@@ -82,6 +109,9 @@ function M.start(opts)
 	stdout:read_start(function(err)
 		if err then
 			vim.schedule(function()
+				if generation ~= state.generation then
+					return
+				end
 				notify_error("preview connection error", "stdout error", err)
 			end)
 		end
@@ -90,6 +120,9 @@ function M.start(opts)
 	stderr:read_start(function(err, data)
 		if err then
 			vim.schedule(function()
+				if generation ~= state.generation then
+					return
+				end
 				notify_error("preview connection error", "stderr error", err)
 			end)
 			return
@@ -97,6 +130,9 @@ function M.start(opts)
 
 		if data and opts.on_stderr then
 			vim.schedule(function()
+				if generation ~= state.generation then
+					return
+				end
 				opts.on_stderr(data)
 			end)
 		end
@@ -116,7 +152,9 @@ end
 ---@param on_error fun()|nil
 ---@return boolean
 function M.send(msg, on_error)
-	if not state.stdin or state.stdin:is_closing() then
+	local stdin = state.stdin
+	local generation = state.generation
+	if not stdin or stdin:is_closing() then
 		return false
 	end
 
@@ -126,10 +164,10 @@ function M.send(msg, on_error)
 		return false
 	end
 
-	state.stdin:write(encoded .. "\n", function(err)
+	stdin:write(encoded .. "\n", function(err)
 		if err then
 			vim.schedule(function()
-				if not state.stdin then
+				if state.generation ~= generation or state.stdin ~= stdin then
 					return
 				end
 

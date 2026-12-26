@@ -5,9 +5,10 @@ local config = require("phantasia.config")
 local utils = require("phantasia.utils")
 
 local DEBOUNCE_MS = 50
-local augroup = vim.api.nvim_create_augroup("phantasia", { clear = true })
+local augroup = nil
 
 local state = {
+	session = 0,
 	timer = nil,
 	cursor_key = nil,
 	content_key = nil,
@@ -15,7 +16,9 @@ local state = {
 }
 
 local function cleanup_session()
-	vim.api.nvim_clear_autocmds({ group = augroup })
+	if augroup then
+		vim.api.nvim_clear_autocmds({ group = augroup })
+	end
 
 	if state.timer and not state.timer:is_closing() then
 		state.timer:stop()
@@ -98,7 +101,11 @@ local function on_stderr(data)
 	utils.notify(detail, vim.log.levels.DEBUG)
 end
 
-local function on_exit(code, signal)
+local function handle_exit(session, code, signal)
+	if session ~= state.session then
+		return
+	end
+
 	local was_stopping = state.stopping
 	state.stopping = false
 	cleanup_session()
@@ -110,6 +117,7 @@ local function on_exit(code, signal)
 		)
 		return
 	end
+
 	utils.notify(string.format("preview exited unexpectedly (code %d, signal %d)", code, signal))
 end
 
@@ -130,7 +138,12 @@ function M.start()
 		return
 	end
 
-	local args = { "-port", tostring(config.get().port) }
+	cleanup_session()
+	state.session = state.session + 1
+	local session = state.session
+	augroup = vim.api.nvim_create_augroup("phantasia", { clear = true })
+
+	local spawn_args = { "-port", tostring(config.get().port) }
 
 	state.timer = vim.uv.new_timer()
 	state.cursor_key = nil
@@ -139,10 +152,13 @@ function M.start()
 
 	local pid, spawn_err = process.start({
 		binary = binary_path,
-		args = args,
-		on_exit = on_exit,
+		args = spawn_args,
+		on_exit = function(code, signal)
+			handle_exit(session, code, signal)
+		end,
 		on_stderr = on_stderr,
 	})
+
 	if not pid then
 		cleanup_session()
 		utils.notify("could not start preview", vim.log.levels.ERROR)
@@ -155,18 +171,27 @@ function M.start()
 
 	vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "WinScrolled" }, {
 		group = augroup,
-		callback = send_cursor,
+		callback = function()
+			if session ~= state.session then
+				return
+			end
+			send_cursor()
+		end,
 	})
 
 	vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP" }, {
 		group = augroup,
-		callback = function()
-			if not process.is_running() then
+		callback = function(args)
+			if session ~= state.session or not process.is_running() then
 				return
 			end
 
+			local buf = args.buf or vim.api.nvim_get_current_buf()
 			utils.debounce(state.timer, DEBOUNCE_MS, function()
-				send_content(vim.api.nvim_get_current_buf())
+				if session ~= state.session then
+					return
+				end
+				send_content(buf)
 			end)
 		end,
 	})
@@ -174,7 +199,7 @@ function M.start()
 	vim.api.nvim_create_autocmd("BufEnter", {
 		group = augroup,
 		callback = function()
-			if not process.is_running() then
+			if session ~= state.session or not process.is_running() then
 				return
 			end
 
@@ -191,7 +216,12 @@ function M.start()
 	vim.api.nvim_create_autocmd("ColorScheme", {
 		group = augroup,
 		callback = function()
-			vim.schedule(send_theme)
+			vim.schedule(function()
+				if session ~= state.session then
+					return
+				end
+				send_theme()
+			end)
 		end,
 	})
 
@@ -199,7 +229,12 @@ function M.start()
 		group = augroup,
 		pattern = "background",
 		callback = function()
-			vim.schedule(send_theme)
+			vim.schedule(function()
+				if session ~= state.session then
+					return
+				end
+				send_theme()
+			end)
 		end,
 	})
 
@@ -216,11 +251,7 @@ function M.stop()
 	end
 
 	state.stopping = true
-	vim.api.nvim_clear_autocmds({ group = augroup })
-
-	if state.timer and not state.timer:is_closing() then
-		state.timer:close()
-	end
+	cleanup_session()
 
 	process.stop()
 end
