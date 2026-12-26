@@ -1,6 +1,21 @@
 local M = {}
 local utils = require("phantasia.utils")
 
+---@class phantasia.ProcessOpts
+---@field binary string
+---@field args? string[]
+---@field on_exit? fun(code: integer, signal: integer)
+---@field on_stderr? fun(data: string)
+
+---@class phantasia.ProcessState
+---@field proc uv.uv_process_t?
+---@field stdin uv.uv_pipe_t?
+---@field stdout uv.uv_pipe_t?
+---@field stderr uv.uv_pipe_t?
+---@field exiting boolean
+---@field generation integer
+
+---@type phantasia.ProcessState
 local state = {
 	proc = nil,
 	stdin = nil,
@@ -32,12 +47,12 @@ function M.is_running()
 	return state.proc ~= nil or state.exiting
 end
 
----@param opts {
----  binary: string,
----  args?: string[],
----  on_exit?: fun(code: integer, signal: integer),
----  on_stderr?: fun(data: string)
----}
+---@return boolean
+function M.is_exiting()
+	return state.exiting
+end
+
+---@param opts phantasia.ProcessOpts
 ---@return integer|nil pid
 ---@return string|integer|nil err
 function M.start(opts)
@@ -52,9 +67,7 @@ function M.start(opts)
 	local stdout = assert(vim.uv.new_pipe(false))
 	local stderr = assert(vim.uv.new_pipe(false))
 
-	local proc
-	local spawn_err
-	---@diagnostic disable-next-line: missing-fields
+	local proc, spawn_err
 	proc, spawn_err = vim.uv.spawn(opts.binary, {
 		args = opts.args or {},
 		stdio = { stdin, stdout, stderr },
@@ -141,8 +154,10 @@ function M.start(opts)
 	return proc:get_pid()
 end
 
+---@return nil
 function M.stop()
 	close_handle(state.stdin)
+	state.stdin = nil
 	if state.proc and state.proc:is_active() then
 		state.proc:kill("sigterm")
 	end

@@ -1,6 +1,15 @@
 local M = {}
 local utils = require("phantasia.utils")
 
+---@class phantasia.Theme
+---@field background string
+---@field fg string|vim.NIL
+---@field bg string|vim.NIL
+---@field selection_fg string|vim.NIL
+---@field selection_bg string|vim.NIL
+---@field groups table<string, string|vim.NIL>
+
+---@type table<string, string>
 local COLOR_GROUPS = {
 	h1 = "@markup.heading.1.markdown",
 	h2 = "@markup.heading.2.markdown",
@@ -30,11 +39,16 @@ local COLOR_GROUPS = {
 	diagnostic_error = "DiagnosticError",
 }
 
+---@param name string
+---@return string|nil
 local function get_fg(name)
 	local hl = vim.api.nvim_get_hl(0, { name = name, link = false })
 	return utils.convert_to_hex(hl.fg)
 end
 
+---@param normal table
+---@return string|nil
+---@return string|nil
 local function selection(normal)
 	local hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
 	local fg, bg = hl.fg, hl.bg
@@ -46,6 +60,7 @@ local function selection(normal)
 	return utils.convert_to_hex(fg), utils.convert_to_hex(bg)
 end
 
+---@return phantasia.Theme
 function M.get()
 	local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
 	local selection_fg, selection_bg = selection(normal)

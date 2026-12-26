@@ -8,13 +8,18 @@ local function setup_fake_process()
 	child.lua([[
 		local fake = {
 			running = false,
+			exiting = false,
 			starts = 0,
 			sends = {},
 			exits = {},
 		}
 
 		function fake.is_running()
-			return fake.running
+			return fake.running or fake.exiting
+		end
+
+		function fake.is_exiting()
+			return fake.exiting
 		end
 
 		function fake.start(opts)
@@ -120,6 +125,63 @@ T["debounce sends content of buffer captured at event time"] = function()
 	eq(content_sends[1].buf, buf_a)
 	eq(content_sends[1].content, "alpha changed")
 	eq(child.lua_get([[vim.api.nvim_get_current_buf()]]), buf_b)
+end
+
+T["stop reports already stopping"] = function()
+	setup_fake_process()
+	child.lua([[
+		vim.bo.filetype = "markdown"
+		phantasia.start()
+		_G.notes = {}
+		vim.notify = function(msg, level)
+			table.insert(_G.notes, { msg = msg, level = level })
+		end
+		phantasia.stop()
+		phantasia.stop()
+	]])
+
+	eq(child.lua_get([[#_G.notes]]), 1)
+	eq(child.lua_get([[_G.notes[1].msg]]), "[phantasia] preview is already stopping")
+	eq(child.lua_get([[_G.notes[1].level]]), child.lua_get([[vim.log.levels.WARN]]))
+end
+
+T["start reports stopping while exiting"] = function()
+	setup_fake_process()
+	child.lua([[
+		vim.bo.filetype = "markdown"
+		phantasia.start()
+		fake_process.exiting = true
+		_G.notes = {}
+		vim.notify = function(msg, level)
+			table.insert(_G.notes, { msg = msg, level = level })
+		end
+		phantasia.start()
+	]])
+
+	eq(child.lua_get([[#_G.notes]]), 1)
+	eq(child.lua_get([[_G.notes[1].msg]]), "[phantasia] preview is stopping")
+	eq(child.lua_get([[_G.notes[1].level]]), child.lua_get([[vim.log.levels.WARN]]))
+	eq(child.lua_get([[fake_process.starts]]), 1)
+end
+
+T["unexpected exit notifies at error level"] = function()
+	setup_fake_process()
+	child.lua([[
+		vim.bo.filetype = "markdown"
+		phantasia.start()
+		_G.notes = {}
+		vim.notify = function(msg, level)
+			table.insert(_G.notes, { msg = msg, level = level })
+		end
+		fake_process.exits[1](1, 0)
+	]])
+
+	eq(child.lua_get([[#_G.notes]]), 1)
+	eq(
+		child.lua_get([[_G.notes[1].msg]]),
+		"[phantasia] preview exited unexpectedly (code 1, signal 0)"
+	)
+	eq(child.lua_get([[_G.notes[1].level]]), child.lua_get([[vim.log.levels.ERROR]]))
 end
 
 T["process closes handle and blocks start while exiting"] = function()

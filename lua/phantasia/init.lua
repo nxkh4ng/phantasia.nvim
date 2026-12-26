@@ -1,12 +1,22 @@
 local M = {}
+local DEBOUNCE_MS = 50
+
 local process = require("phantasia.process")
 local theme = require("phantasia.theme")
 local config = require("phantasia.config")
 local utils = require("phantasia.utils")
 
-local DEBOUNCE_MS = 50
+---@type integer|nil
 local augroup = nil
 
+---@class phantasia.SessionState
+---@field session integer
+---@field timer uv.uv_timer_t?
+---@field cursor_key string?
+---@field content_key string?
+---@field stopping boolean
+
+---@type phantasia.SessionState
 local state = {
 	session = 0,
 	timer = nil,
@@ -15,6 +25,7 @@ local state = {
 	stopping = false,
 }
 
+---@return nil
 local function cleanup_session()
 	if augroup then
 		vim.api.nvim_clear_autocmds({ group = augroup })
@@ -29,6 +40,7 @@ local function cleanup_session()
 	state.content_key = nil
 end
 
+---@return nil
 local function send_cursor()
 	local current_buf = vim.api.nvim_get_current_buf()
 	if vim.bo[current_buf].filetype ~= "markdown" then
@@ -56,6 +68,8 @@ local function send_cursor()
 	}, M.stop)
 end
 
+---@param buf integer
+---@return nil
 local function send_content(buf)
 	if not vim.api.nvim_buf_is_valid(buf) then
 		return
@@ -82,6 +96,7 @@ local function send_content(buf)
 	}, M.stop)
 end
 
+---@return nil
 local function send_theme()
 	if not process.is_running() then
 		return
@@ -93,6 +108,8 @@ local function send_theme()
 	}, M.stop)
 end
 
+---@param data string
+---@return nil
 local function on_stderr(data)
 	local detail = utils.sanitize_detail(data)
 	if detail == "" then
@@ -101,6 +118,10 @@ local function on_stderr(data)
 	utils.notify(detail, vim.log.levels.DEBUG)
 end
 
+---@param session integer
+---@param code integer
+---@param signal integer
+---@return nil
 local function handle_exit(session, code, signal)
 	if session ~= state.session then
 		return
@@ -118,17 +139,26 @@ local function handle_exit(session, code, signal)
 		return
 	end
 
-	utils.notify(string.format("preview exited unexpectedly (code %d, signal %d)", code, signal))
+	utils.notify(
+		string.format("preview exited unexpectedly (code %d, signal %d)", code, signal),
+		vim.log.levels.ERROR
+	)
 end
 
+---@return nil
 function M.start()
-	if vim.bo.filetype ~= "markdown" then
-		utils.notify("preview requires a Markdown buffer", vim.log.levels.ERROR)
+	if process.is_exiting() then
+		utils.notify("preview is stopping", vim.log.levels.WARN)
 		return
 	end
 
 	if process.is_running() then
 		utils.notify("preview is already running", vim.log.levels.WARN)
+		return
+	end
+
+	if vim.bo.filetype ~= "markdown" then
+		utils.notify("preview requires a Markdown buffer", vim.log.levels.ERROR)
 		return
 	end
 
@@ -244,8 +274,14 @@ function M.start()
 	utils.notify(string.format("preview started (pid %d)", pid), vim.log.levels.DEBUG)
 end
 
+---@return nil
 function M.stop()
-	if not process.is_running() or state.stopping then
+	if state.stopping then
+		utils.notify("preview is already stopping", vim.log.levels.WARN)
+		return
+	end
+
+	if not process.is_running() then
 		utils.notify("preview is not running", vim.log.levels.WARN)
 		return
 	end

@@ -13,10 +13,33 @@ local T = new_set({
 	},
 })
 
-T["commands exist without loading phantasia module"] = function()
+T["command exists without loading phantasia module"] = function()
 	eq(child.lua_get([[vim.fn.exists(":Phantasia")]]), 2)
-	eq(child.lua_get([[vim.fn.exists(":PhantasiaStop")]]), 2)
+	eq(child.lua_get([[vim.fn.exists(":PhantasiaStop")]]), 0)
 	eq(child.lua_get([[package.loaded["phantasia"] == nil]]), true)
+end
+
+T["command with no subcommand notifies usage"] = function()
+	child.lua([[
+		_G.test_notes = {}
+		vim.notify = function(msg, level)
+			table.insert(_G.test_notes, { msg = msg, level = level })
+		end
+	]])
+
+	child.cmd("Phantasia")
+
+	eq(child.lua_get([[#_G.test_notes]]), 1)
+	eq(
+		child.lua_get([[_G.test_notes[1].msg]]),
+		"[phantasia] usage, Phantasia start or Phantasia stop"
+	)
+	eq(child.lua_get([[package.loaded["phantasia"] == nil]]), true)
+end
+
+T["command completion suggests subcommands"] = function()
+	eq(child.lua_get([[vim.fn.getcompletion("Phantasia ", "cmdline")]]), { "start", "stop" })
+	eq(child.lua_get([[vim.fn.getcompletion("Phantasia sto", "cmdline")]]), { "stop" })
 end
 
 T["invoking command loads module lazily"] = function()
@@ -29,10 +52,25 @@ T["invoking command loads module lazily"] = function()
 
 	eq(child.lua_get([[package.loaded["phantasia"] == nil]]), true)
 
-	child.cmd("Phantasia")
+	child.cmd("Phantasia start")
 
 	eq(child.lua_get([[package.loaded["phantasia"] ~= nil]]), true)
 	eq(child.lua_get([[_G.test_notes[1].msg]]), "[phantasia] preview requires a Markdown buffer")
+end
+
+T["Phantasia stop loads module and reports not running"] = function()
+	child.lua([[
+		_G.test_notes = {}
+		vim.notify = function(msg, level)
+			table.insert(_G.test_notes, { msg = msg, level = level })
+		end
+	]])
+
+	child.cmd("Phantasia stop")
+
+	eq(child.lua_get([[package.loaded["phantasia"] ~= nil]]), true)
+	eq(child.lua_get([[_G.test_notes[1].msg]]), "[phantasia] preview is not running")
+	eq(child.lua_get([[_G.test_notes[1].level]]), child.lua_get([[vim.log.levels.WARN]]))
 end
 
 T["sourcing plugin file keeps existing config"] = function()

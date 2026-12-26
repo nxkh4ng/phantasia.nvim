@@ -1,0 +1,8 @@
+{
+  "runtime.version": "Lua 5.1",
+  "runtime.path": ["?.lua", "?/init.lua", "lua/?.lua", "lua/?/init.lua"],
+  "workspace.checkThirdParty": false,
+  "workspace.ignoreDir": [".git", "deps", "bin"],
+  "workspace.library": ["$VIMRUNTIME", "deps/mini.test"],
+  "diagnostics.libraryFiles": "Disable"
+}
