@@ -1,4 +1,5 @@
 local M = {}
+local utils = require("phantasia.utils")
 
 local state = {
 	proc = nil,
@@ -13,21 +14,30 @@ local function close_handle(handle)
 	end
 end
 
---- Check if process is running
---- @return boolean
+---@param message string
+---@param label string
+---@param detail any
+local function notify_error(message, label, detail)
+	utils.notify(message, vim.log.levels.ERROR)
+	local safe = utils.sanitize_detail(detail)
+	if safe ~= "" then
+		utils.notify(label .. ", " .. safe, vim.log.levels.DEBUG)
+	end
+end
+
+---@return boolean
 function M.is_running()
 	return state.proc ~= nil
 end
 
---- Start process
---- @param opts {
----   binary: string,
----   args?: string[],
----   on_exit?: fun(code: integer, signal: integer),
----   on_stderr?: fun(data: string)
---- }
---- @return integer|nil pid
---- @return string|integer|nil err
+---@param opts {
+---  binary: string,
+---  args?: string[],
+---  on_exit?: fun(code: integer, signal: integer),
+---  on_stderr?: fun(data: string)
+---}
+---@return integer|nil pid
+---@return string|integer|nil err
 function M.start(opts)
 	if state.proc then
 		return nil, "already running"
@@ -72,7 +82,7 @@ function M.start(opts)
 	stdout:read_start(function(err)
 		if err then
 			vim.schedule(function()
-				vim.notify("[phantasia] stdout error: " .. err, vim.log.levels.ERROR)
+				notify_error("preview connection error", "stdout error", err)
 			end)
 		end
 	end)
@@ -80,7 +90,7 @@ function M.start(opts)
 	stderr:read_start(function(err, data)
 		if err then
 			vim.schedule(function()
-				vim.notify("[phantasia] stderr error: " .. err, vim.log.levels.ERROR)
+				notify_error("preview connection error", "stderr error", err)
 			end)
 			return
 		end
@@ -95,7 +105,6 @@ function M.start(opts)
 	return proc:get_pid()
 end
 
---- Stop process
 function M.stop()
 	close_handle(state.stdin)
 	if state.proc and state.proc:is_active() then
@@ -103,10 +112,9 @@ function M.stop()
 	end
 end
 
---- Send JSON message to process
---- @param msg any
---- @param on_error fun()|nil
---- @return boolean
+---@param msg any
+---@param on_error fun()|nil
+---@return boolean
 function M.send(msg, on_error)
 	if not state.stdin or state.stdin:is_closing() then
 		return false
@@ -114,7 +122,7 @@ function M.send(msg, on_error)
 
 	local ok, encoded = pcall(vim.json.encode, msg)
 	if not ok then
-		vim.notify("[phantasia] encode failed: " .. tostring(encoded), vim.log.levels.ERROR)
+		notify_error("could not encode preview message", "encode error", encoded)
 		return false
 	end
 
@@ -125,7 +133,7 @@ function M.send(msg, on_error)
 					return
 				end
 
-				vim.notify("[phantasia] write failed: " .. err, vim.log.levels.ERROR)
+				notify_error("could not send data to preview", "write error", err)
 
 				if on_error then
 					on_error()

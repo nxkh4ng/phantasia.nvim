@@ -91,11 +91,11 @@ local function send_theme()
 end
 
 local function on_stderr(data)
-	local trimmed = vim.trim(data)
-	if trimmed == "" then
+	local detail = utils.sanitize_detail(data)
+	if detail == "" then
 		return
 	end
-	vim.notify("[phantasia] " .. trimmed, vim.log.levels.DEBUG)
+	utils.notify(detail, vim.log.levels.DEBUG)
 end
 
 local function on_exit(code, signal)
@@ -104,37 +104,33 @@ local function on_exit(code, signal)
 	cleanup_session()
 
 	if was_stopping then
-		vim.notify(
-			string.format("[phantasia] stopped (code=%d, signal=%d)", code, signal),
+		utils.notify(
+			string.format("preview stopped (code %d, signal %d)", code, signal),
 			vim.log.levels.DEBUG
 		)
 		return
 	end
-	vim.notify(string.format("[phantasia] exited (code=%d, signal=%d)", code, signal))
+	utils.notify(string.format("preview exited unexpectedly (code %d, signal %d)", code, signal))
 end
 
 function M.start()
 	if vim.bo.filetype ~= "markdown" then
-		vim.notify("[phantasia] not in a markdown file", vim.log.levels.ERROR)
+		utils.notify("preview requires a Markdown buffer", vim.log.levels.ERROR)
 		return
 	end
 
 	if process.is_running() then
-		vim.notify("[phantasia] already running", vim.log.levels.WARN)
+		utils.notify("preview is already running", vim.log.levels.WARN)
 		return
 	end
 
 	local binary_path = utils.get_binary_path("phantasia")
 	if not binary_path then
-		vim.notify("[phantasia] binary not found", vim.log.levels.ERROR)
+		utils.notify('preview binary not found (run "make build")', vim.log.levels.ERROR)
 		return
 	end
 
-	local args = {}
-	local port = config.get().port
-	if port ~= nil then
-		args = { "-port", tostring(port) }
-	end
+	local args = { "-port", tostring(config.get().port) }
 
 	state.timer = vim.uv.new_timer()
 	state.cursor_key = nil
@@ -149,7 +145,11 @@ function M.start()
 	})
 	if not pid then
 		cleanup_session()
-		vim.notify("[phantasia] spawn failed: " .. tostring(spawn_err), vim.log.levels.ERROR)
+		utils.notify("could not start preview", vim.log.levels.ERROR)
+		local detail = utils.sanitize_detail(spawn_err)
+		if detail ~= "" then
+			utils.notify("spawn error, " .. detail, vim.log.levels.DEBUG)
+		end
 		return
 	end
 
@@ -206,12 +206,12 @@ function M.start()
 	send_theme()
 	send_content(vim.api.nvim_get_current_buf())
 	send_cursor()
-	vim.notify(string.format("[phantasia] started (pid %d)", pid), vim.log.levels.DEBUG)
+	utils.notify(string.format("preview started (pid %d)", pid), vim.log.levels.DEBUG)
 end
 
 function M.stop()
 	if not process.is_running() or state.stopping then
-		vim.notify("[phantasia] not running", vim.log.levels.WARN)
+		utils.notify("preview is not running", vim.log.levels.WARN)
 		return
 	end
 
@@ -225,11 +225,15 @@ function M.stop()
 	process.stop()
 end
 
+---@param opts? phantasia.Config
+---@return boolean
 function M.setup(opts)
-	config.setup(opts)
-
-	vim.api.nvim_create_user_command("Phantasia", M.start, {})
-	vim.api.nvim_create_user_command("PhantasiaStop", M.stop, {})
+	local ok, err = config.setup(opts)
+	if not ok then
+		utils.notify(utils.sanitize_detail(err), vim.log.levels.ERROR)
+		return false
+	end
+	return true
 end
 
 return M

@@ -3,7 +3,7 @@ ifeq ($(OS), Windows_NT)
 	BIN := bin/phantasia.exe
 endif
 
-.PHONY: vet build test lint fix fmt clean verify
+.PHONY: vet build test test-lua lint fix fmt clean verify
 
 vet:
 	go vet ./...
@@ -13,6 +13,9 @@ build:
 
 test:
 	go test -race -shuffle=on -count=1 ./...
+
+test-lua:
+	nvim --headless --noplugin -u ./scripts/minimal_init.lua -c "lua MiniTest.run()"
 
 lint:
 	golangci-lint run

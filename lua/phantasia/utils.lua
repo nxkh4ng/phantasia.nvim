@@ -1,9 +1,23 @@
 local M = {}
 
---- Get binary path
---- If on Windows, add suffix ".exe" to binary
---- @param name string
---- @return string|nil
+local NOTIFY_PREFIX = "[phantasia] "
+
+---@param msg string
+---@param level? integer
+function M.notify(msg, level)
+	vim.notify(NOTIFY_PREFIX .. msg, level)
+end
+
+---@param value any
+---@return string
+function M.sanitize_detail(value)
+	local text = (tostring(value):gsub("%s+", " "))
+	text = (text:gsub(":", ","))
+	return vim.trim(text)
+end
+
+---@param name string
+---@return string|nil
 function M.get_binary_path(name)
 	if vim.fn.has("win32") == 1 then
 		name = name .. ".exe"
@@ -12,10 +26,9 @@ function M.get_binary_path(name)
 	return vim.api.nvim_get_runtime_file("bin/" .. name, false)[1]
 end
 
---- Debounce
---- @param timer uv.uv_timer_t
---- @param delay_ms integer
---- @param fn function
+---@param timer uv.uv_timer_t
+---@param delay_ms integer
+---@param fn fun()
 function M.debounce(timer, delay_ms, fn)
 	if not timer or timer:is_closing() then
 		return
@@ -25,7 +38,6 @@ function M.debounce(timer, delay_ms, fn)
 	timer:start(delay_ms, 0, vim.schedule_wrap(fn))
 end
 
----Convert 0xRRGGBB to hex color string
 ---@param n integer|nil
 ---@return string|nil
 function M.convert_to_hex(n)
